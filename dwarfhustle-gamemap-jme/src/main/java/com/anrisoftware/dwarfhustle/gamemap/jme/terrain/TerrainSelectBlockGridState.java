@@ -1,7 +1,8 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 
 import static com.jme3.input.MouseInput.BUTTON_LEFT;
-import static org.apache.commons.math3.util.FastMath.ceil;
+
+import org.apache.commons.math3.util.FastMath;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
@@ -139,35 +140,22 @@ public class TerrainSelectBlockGridState extends BaseAppState implements ActionL
             this.oldCamaraSet = true;
             oldCameraLoc.set(camera.getLocation());
         }
+        camera.setLocation(new Vector3f(-2.0f, 0f, 50.821163f));
+        System.out.printf("camera.getLocation() %s\n", camera.getLocation()); // TODO
         camera.getLocation().subtract(oldCameraLoc, worldCameraLocDiff);
-        int mx = evt.getX(), my = evt.getY();
-        System.out.printf("%d/%d\n", mx, my); // TODO
-        int w = 32, h = 32;
-        screenTopLeftLeftTop.set(0f, 0f);
-        screenSize.set(35f, 35f);
-        screenTopLeftLeftTop.add(screenSize, screenTopLeftRightBottom);
-        float projectionZPos = 0f;
-        camera.getWorldCoordinates(screenTopLeftLeftTop, projectionZPos, sceneTopLeftLeftTop);
-        camera.getWorldCoordinates(screenTopLeftRightBottom, projectionZPos, sceneTopLeftRightBottom);
-        sceneTopLeftRightBottom.subtract(sceneTopLeftLeftTop, sceneTopLeftWidthHeight);
-        screenCenterLeftTop.set(camera.getWidth() / 2f - screenSize.x / 2f,
-                camera.getHeight() / 2f - screenSize.x / 2f);
-        screenCenterLeftTop.add(screenSize, screenCenterRightBottom);
-        camera.getWorldCoordinates(screenCenterLeftTop, projectionZPos, sceneCenterLeftTop);
-        camera.getWorldCoordinates(screenCenterRightBottom, projectionZPos, sceneCenterRightBottom);
-        sceneCenterRightBottom.subtract(sceneCenterLeftTop, sceneCenterWidthHeight);
-        sceneCenterWidthHeight.set(2f, 2f, 2f);
-        System.out.printf("sceneCenterWidthHeight %s\n", sceneCenterWidthHeight); // TODO
-        screenMouse.set(mx, my);
-        camera.getWorldCoordinates(screenMouse, 0.981555f, worldMouse);
-        System.out.printf("worldMouse %s\n", worldMouse); // TODO
         System.out.printf("worldCameraLocDiff %s\n", worldCameraLocDiff); // TODO
+        sceneCenterLeftTop.set(FastMath.abs(worldCameraLocDiff.x), FastMath.abs(worldCameraLocDiff.y),
+                FastMath.abs(worldCameraLocDiff.z));
+        camera.getScreenCoordinates(sceneCenterLeftTop, sceneCenterLeftTop);
+        Vector3f screenCameraLocDiff = sceneCenterLeftTop
+                .subtractLocal(camera.getWidth() / 2f, camera.getHeight() / 2f, 0f).divideLocal(2f);
         System.out.printf("screenCameraLocDiff %s\n", screenCameraLocDiff); // TODO
-        // System.out.printf("worldMouse %s\n", worldMouse); // TODO
-        // worldMouse.subtractLocal(worldCameraLocDiff.x, worldCameraLocDiff.y * 1.0f,
-        // 0f);
-        final int x = (int) ceil(worldMouse.x / sceneCenterWidthHeight.x + w / 2f - 1f);
-        final int y = (int) ceil(-worldMouse.y / sceneCenterWidthHeight.y + h / 2f - 1f);
+        float mx = evt.getX() - screenCameraLocDiff.x, my = evt.getY();
+        System.out.printf("%f/%f\n", mx, my); // TODO
+        int w = 32, h = 32;
+        float sw = 35f, sh = 35f;
+        int x = FastMath.round((mx + sw * 2f) / sw);
+        int y = FastMath.round((camera.getWidth() - my - sh * 2f) / sh);
         System.out.printf("x/y %d/%d\n", x, y); // TODO
     }
 
