@@ -176,6 +176,7 @@ public class TerrainActor {
         public final TerrainCameraState cameraState;
         public final TerrainSelectBlockState selectBlockState;
         public final ChunksBoundingBoxState chunksBoundingBoxState;
+        public final TerrainSelectBlockGridState selectBlockGridState;
         public final TerrainRollState terrainRollState;
         public final ObjectsGetter materials;
         public final ObjectsGetter models;
@@ -242,12 +243,14 @@ public class TerrainActor {
             final var chunksBoundingBoxState = injector.getInstance(ChunksBoundingBoxState.class);
             final var terrainRollState = injector.getInstance(TerrainRollState.class);
             final var selectBlockState = injector.getInstance(TerrainSelectBlockState.class);
+            final var selectBlockGridState = injector.getInstance(TerrainSelectBlockGridState.class);
             app.enqueue(() -> {
                 app.getStateManager().attach(terrainState);
                 app.getStateManager().attach(cameraState);
                 app.getStateManager().attach(chunksBoundingBoxState);
                 app.getStateManager().attach(terrainRollState);
                 app.getStateManager().attach(selectBlockState);
+                app.getStateManager().attach(selectBlockGridState);
                 chunksBoundingBoxState.setEnabled(false);
             });
             final var ma = actor.getObjectGetterAsyncNow(MaterialAssetsCacheActor.ID);
@@ -264,8 +267,8 @@ public class TerrainActor {
                     askKnowledgeIdByName(ko, KNOWLEDGE_GET_TIMEOUT, s.scheduler(), Liquid.TYPE, "water"));
             k.put(BLOCK_MATERIAL_MAGMA,
                     askKnowledgeIdByName(ko, KNOWLEDGE_GET_TIMEOUT, s.scheduler(), Liquid.TYPE, "magma"));
-            k.put(OBJECT_BLOCK_CEILING,
-                    askKnowledgeIdByName(ko, KNOWLEDGE_GET_TIMEOUT, s.scheduler(), KnowledgeBlock.TYPE, "block-ceiling"));
+            k.put(OBJECT_BLOCK_CEILING, askKnowledgeIdByName(ko, KNOWLEDGE_GET_TIMEOUT, s.scheduler(),
+                    KnowledgeBlock.TYPE, "block-ceiling"));
             k.put(OBJECT_BLOCK_FOCUS,
                     askKnowledgeIdByName(ko, KNOWLEDGE_GET_TIMEOUT, s.scheduler(), KnowledgeBlock.TYPE, "block-focus"));
             k.put(UNDISCOVERED_MATERIAL, 0xfffe);
@@ -273,7 +276,7 @@ public class TerrainActor {
             k.put(BLOCK_MATERIAL_SELECTED, 0xfffd);
             k.put(BLOCK_MATERIAL_FOCUSED, 0xfffc);
             return new InitialStateMessage(terrainState, cameraState, selectBlockState, chunksBoundingBoxState,
-                    terrainRollState, ma, mo, k.toImmutable(), cg, og, os, mg, ms);
+                    selectBlockGridState, terrainRollState, ma, mo, k.toImmutable(), cg, og, os, mg, ms);
         } catch (final Exception ex) {
             return new SetupErrorMessage(ex);
         }

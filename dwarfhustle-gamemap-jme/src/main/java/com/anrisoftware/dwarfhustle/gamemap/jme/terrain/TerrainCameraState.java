@@ -320,6 +320,7 @@ public class TerrainCameraState extends BaseAppState implements ActionListener, 
         pos.x += dx;
         pos.y += dy;
         pos.z += dz;
+        System.out.printf("boundMove %f/%f/%f\n", dx, dy, dz); // TODO
         camera.setLocation(pos);
         camera.update();
         saveCamera();
