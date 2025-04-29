@@ -20,7 +20,6 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.cid2Id;
 import static com.jme3.input.MouseInput.BUTTON_LEFT;
 
-import java.util.concurrent.Callable;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -49,7 +48,6 @@ import com.jme3.renderer.Camera;
 import com.jme3.util.TempVars;
 
 import jakarta.inject.Inject;
-import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.val;
 import lombok.extern.slf4j.Slf4j;
@@ -259,8 +257,7 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
         }
         this.searchingFocusedBlock = true;
         final var gm = onRetrieveGameMap.get();
-        var task = pool.submit(new FindBlockUnderMouseAction(gm, mouse, onSaveCursor::accept));
-        task.get();
+        findBlockUnderCursor(gm, mouse, onSaveCursor::accept);
         this.searchingFocusedBlock = false;
     }
 
@@ -271,18 +268,16 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
                 Math.min(selectStartMouse.y, selectEndMouse.y));
         final var endMouse = new Vector2f(Math.max(selectStartMouse.x, selectEndMouse.x),
                 Math.max(selectStartMouse.y, selectEndMouse.y));
-        var taskStart = pool.submit(new FindBlockUnderMouseAction(gm, startMouse, (c) -> {
+        findBlockUnderCursor(gm, startMouse, (c) -> {
             selectStartCursor.x = c.x;
             selectStartCursor.y = c.y;
             selectStartCursor.z = c.z;
-        }));
-        var taskEnd = pool.submit(new FindBlockUnderMouseAction(gm, endMouse, (c) -> {
+        });
+        findBlockUnderCursor(gm, endMouse, (c) -> {
             selectEndCursor.x = c.x;
             selectEndCursor.y = c.y;
             selectEndCursor.z = c.z;
-        }));
-        taskStart.get();
-        taskEnd.get();
+        });
         onSelectSet.accept(selectStartCursor, selectEndCursor);
     }
 
@@ -290,63 +285,39 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
     private void collectSingleSelectedBlocks() {
         val gm = onRetrieveGameMap.get();
         val startMouse = new Vector2f(selectStartMouse.x, selectStartMouse.y);
-        var taskStart = pool.submit(new FindBlockUnderMouseAction(gm, startMouse, (c) -> {
+        findBlockUnderCursor(gm, startMouse, (c) -> {
             selectStartCursor.x = c.x;
             selectStartCursor.y = c.y;
             selectStartCursor.z = c.z;
             selectEndCursor.x = c.x;
             selectEndCursor.y = c.y;
             selectEndCursor.z = c.z;
-        }));
-        taskStart.get();
+        });
         onSelectSet.accept(selectStartCursor, selectEndCursor);
     }
 
-    @RequiredArgsConstructor
-    private class FindBlockUnderMouseAction implements Callable<Boolean> {
+    private boolean findBlockUnderCursor(GameMap gm, Vector2f mouse, Consumer<GameBlockPos> foundCursor) {
+        return findBlockUnderCursor(gm.getWidth(), gm.getHeight(), gm.getCursorZ(), gm.getChunksCount(), mouse,
+                foundCursor);
+    }
 
-        private final int width;
-
-        private final int height;
-
-        private final int cursorZ;
-
-        private final int chunksCount;
-
-        private final Vector2f mouse = new Vector2f();
-
-        private final Consumer<GameBlockPos> foundCursor;
-
-        public FindBlockUnderMouseAction(GameMap gm, Vector2f mouse, Consumer<GameBlockPos> foundCursor) {
-            this.width = gm.getWidth();
-            this.height = gm.getHeight();
-            this.cursorZ = gm.getCursorZ();
-            this.chunksCount = gm.getChunksCount();
-            this.mouse.x = mouse.x;
-            this.mouse.y = mouse.y;
-            this.foundCursor = foundCursor;
-        }
-
-        @Override
-        public Boolean call() {
-            final var temp = TempVars.get();
-            for (int i = 0; i < chunksCount; i++) {
-                final MapChunk chunk = onRetrieveChunk.apply(cid2Id(i));
-                if (chunk.isLeaf() && chunk.pos.z <= cursorZ && chunk.pos.ep.z > cursorZ) {
-                    final var c = chunk.getCenterExtent();
-                    if (checkCenterExtent(temp, mouse, c.centerx, c.centery, c.centerz, c.extentx, c.extenty,
-                            c.extentz)) {
-                        if (findBlockUnderCursor(temp, mouse, chunk, cursorZ, width, height, foundCursor)) {
-                            temp.release();
-                            return true;
-                        }
+    private boolean findBlockUnderCursor(int width, int height, int cursorZ, int chunksCount, Vector2f mouse,
+            Consumer<GameBlockPos> foundCursor) {
+        final var temp = TempVars.get();
+        for (int i = 0; i < chunksCount; i++) {
+            final MapChunk chunk = onRetrieveChunk.apply(cid2Id(i));
+            if (chunk.isLeaf() && chunk.pos.z <= cursorZ && chunk.pos.ep.z > cursorZ) {
+                final var c = chunk.getCenterExtent();
+                if (checkCenterExtent(temp, mouse, c.centerx, c.centery, c.centerz, c.extentx, c.extenty, c.extentz)) {
+                    if (findBlockUnderCursor(temp, mouse, chunk, cursorZ, width, height, foundCursor)) {
+                        temp.release();
+                        return true;
                     }
                 }
             }
-            temp.release();
-            return false;
         }
-
+        temp.release();
+        return false;
     }
 
     private boolean findBlockUnderCursor(TempVars temp, Vector2f mouse, MapChunk chunk, int cursorZ, float w, float h,
