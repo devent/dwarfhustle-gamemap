@@ -34,3 +34,7 @@
 .testerTabPane .tab-header-background {
 	-fx-background-color: transparent;
 }
+
+.materialListSeperator {
+	-fx-font-weight: bold;
+}

@@ -166,9 +166,10 @@ public class MaterialsButtonsActor extends AbstractPaneActor<MaterialsButtonsCon
         final var c = is.controller;
         this.controller = c;
         runFxThread(() -> {
+            c.setup(injector);
             c.updateLocale(Locale.US, appTexts, appIcons, IconSize.SMALL);
             c.initListeners(globalKeys, keyMappings);
-            c.setOnMouseEnteredGui((entered) -> {
+            c.setOnMouseEnteredGui(entered -> {
                 gs.get().mouseEnteredGui.set(entered);
             });
         });
