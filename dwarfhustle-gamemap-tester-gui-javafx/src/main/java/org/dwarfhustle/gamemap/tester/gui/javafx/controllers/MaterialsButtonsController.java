@@ -18,19 +18,19 @@
 package org.dwarfhustle.gamemap.tester.gui.javafx.controllers;
 
 import static com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil.getImageView;
-import static java.lang.String.format;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.MissingResourceException;
 import java.util.function.Consumer;
 
+import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.BrushListCell.BrushListItem;
+import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialListCell.MaterialListItem;
+import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialListCell.MaterialListItemSeperator;
 import org.eclipse.collections.impl.factory.Lists;
 
 import com.anrisoftware.dwarfhustle.gui.javafx.controllers.GlobalKeys;
 import com.anrisoftware.dwarfhustle.gui.javafx.states.KeyMapping;
-import com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil;
 import com.anrisoftware.resources.images.external.IconSize;
 import com.anrisoftware.resources.images.external.Images;
 import com.anrisoftware.resources.texts.external.Texts;
@@ -40,12 +40,8 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.control.ButtonBase;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.Pane;
-import lombok.Data;
-import lombok.RequiredArgsConstructor;
-import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -60,72 +56,37 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class MaterialsButtonsController {
 
-    @Data
-    public static class MaterialListItem {
-        public final String name;
-    }
-
-    public static class MaterialListItemSeperator extends MaterialListItem {
-        public MaterialListItemSeperator(String name) {
-            super(name);
-        }
-    }
-
-    @RequiredArgsConstructor
-    public static class MaterialListCell extends ListCell<MaterialListItem> {
-
-        private final Locale locale;
-        private final Texts texts;
-        private final Images images;
-        private final IconSize iconSize;
-
-        @Override
-        protected void updateItem(MaterialListItem item, boolean empty) {
-            super.updateItem(item, empty);
-            if (item != null) {
-                if (item instanceof MaterialListItemSeperator) {
-                    getStyleClass().add("materialListSeperator");
-                } else {
-                    getStyleClass().remove("materialListSeperator");
-                }
-                try {
-                    updateImage(item);
-                } catch (MissingResourceException e) {
-                    setGraphic(null);
-                }
-                try {
-                    updateText(item);
-                } catch (MissingResourceException e) {
-                    setText(item.name);
-                }
-            } else {
-                setGraphic(null);
-                setText(null);
-            }
-        }
-
-        private void updateImage(MaterialListItem item) {
-            val res = images.getResource(format("material_list_item_%s", item.name), locale, iconSize);
-            setGraphic(JavaFxUtil.toGraphicFromResource(res));
-        }
-
-        private void updateText(MaterialListItem item) {
-            setText(texts.getResource(format("material_list_item_%s", item.name), locale).getText());
-        }
-    }
-
     @FXML
     public Pane materialsBox;
 
-    public ListView<MaterialListItem> materialList;
+    @FXML
+    public ListView<TextImageListItem> materialList;
 
-    public ObservableList<MaterialListItem> materialListItems;
+    public ObservableList<TextImageListItem> materialListItems;
+
+    @FXML
+    public ListView<TextImageListItem> brushList;
+
+    public ObservableList<TextImageListItem> brushListItems;
 
     public void setup(Injector injector) {
         log.debug("setup()");
-        List<MaterialListItem> materialListItems = Lists.mutable.empty();
+        List<TextImageListItem> materialListItems = Lists.mutable.empty();
         this.materialListItems = FXCollections.observableList(materialListItems);
+        List<TextImageListItem> brushListItems = Lists.mutable.empty();
+        this.brushListItems = FXCollections.observableList(brushListItems);
         setupMaterialList();
+        setupBrushList();
+    }
+
+    private void setupBrushList() {
+        brushList.setItems(this.brushListItems);
+        brushListItems.add(new BrushListItem("SINGLE_BRUSH_MAPPING"));
+        brushListItems.add(new BrushListItem("CROSS_BRUSH_MAPPING"));
+        brushListItems.add(new BrushListItem("SMALL_SQUARE_BRUSH_MAPPING"));
+        brushListItems.add(new BrushListItem("SMALL_ROUND_BRUSH_MAPPING"));
+        brushListItems.add(new BrushListItem("BIG_ROUND_BRUSH_MAPPING"));
+        brushListItems.add(new BrushListItem("BIG_SQUARE_BRUSH_MAPPING"));
     }
 
     private void setupMaterialList() {
@@ -197,6 +158,7 @@ public class MaterialsButtonsController {
 
     public void updateLocale(Locale locale, Texts texts, Images images, IconSize iconSize) {
         materialList.setCellFactory(list -> new MaterialListCell(locale, texts, images, iconSize));
+        brushList.setCellFactory(list -> new BrushListCell(locale, texts, images, iconSize));
     }
 
     private void setButtonImage(ButtonBase b, String name, Locale locale, Images images, IconSize iconSize) {
