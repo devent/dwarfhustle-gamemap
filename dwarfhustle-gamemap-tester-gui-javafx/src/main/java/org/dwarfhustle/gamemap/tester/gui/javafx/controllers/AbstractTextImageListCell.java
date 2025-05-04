@@ -33,11 +33,10 @@ public class AbstractTextImageListCell extends ListCell<TextImageListItem> {
     @Override
     protected void updateItem(TextImageListItem item, boolean empty) {
         super.updateItem(item, empty);
+        getStyleClass().remove("materialListSeperator");
         if (item != null) {
             if (item instanceof TextImageListItemSeperator) {
                 getStyleClass().add("materialListSeperator");
-            } else {
-                getStyleClass().remove("materialListSeperator");
             }
             try {
                 updateImage(item);

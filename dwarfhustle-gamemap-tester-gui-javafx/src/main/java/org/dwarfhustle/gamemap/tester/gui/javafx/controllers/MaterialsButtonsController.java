@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import org.controlsfx.control.textfield.CustomTextField;
 import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.BrushListCell.BrushListItem;
 import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialListCell.MaterialListItem;
 import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialListCell.MaterialListItemSeperator;
@@ -38,6 +39,7 @@ import com.google.inject.Injector;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.fxml.FXML;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ListView;
@@ -62,7 +64,12 @@ public class MaterialsButtonsController {
     @FXML
     public ListView<TextImageListItem> materialList;
 
-    public ObservableList<TextImageListItem> materialListItems;
+    private ObservableList<TextImageListItem> materialListItems;
+
+    public FilteredList<TextImageListItem> filterMaterialListItems;
+
+    @FXML
+    public CustomTextField materialSearchText;
 
     @FXML
     public ListView<TextImageListItem> brushList;
@@ -73,6 +80,17 @@ public class MaterialsButtonsController {
         log.debug("setup()");
         List<TextImageListItem> materialListItems = Lists.mutable.empty();
         this.materialListItems = FXCollections.observableList(materialListItems);
+        this.filterMaterialListItems = new FilteredList<>(this.materialListItems, data -> true);
+        materialSearchText.textProperty().addListener(((o, ov, nv) -> {
+            this.filterMaterialListItems.setPredicate(data -> {
+                if (nv == null || nv.isEmpty()) {
+                    return true;
+                }
+                String search = nv.toLowerCase();
+                String name = data.name.toLowerCase();
+                return name.contains(search);
+            });
+        }));
         List<TextImageListItem> brushListItems = Lists.mutable.empty();
         this.brushListItems = FXCollections.observableList(brushListItems);
         setupMaterialList();
@@ -90,7 +108,7 @@ public class MaterialsButtonsController {
     }
 
     private void setupMaterialList() {
-        materialList.setItems(this.materialListItems);
+        materialList.setItems(this.filterMaterialListItems);
         materialListItems.add(new MaterialListItemSeperator("CLAY_SEPERATOR"));
         materialListItems.add(new MaterialListItem("CLAY_MATERIAL_MAPPING"));
         materialListItems.add(new MaterialListItem("CLAY_LOAM_MATERIAL_MAPPING"));
@@ -134,7 +152,7 @@ public class MaterialsButtonsController {
         materialListItems.add(new MaterialListItem("SILTSTONE_MATERIAL_MAPPING"));
         materialListItems.add(new MaterialListItem("SHALE_MATERIAL_MAPPING"));
         materialListItems.add(new MaterialListItem("SANDSTONE_MATERIAL_MAPPING"));
-        materialListItems.add(new MaterialListItem("ROCKSALT_MATERIAL_MAPPING"));
+        materialListItems.add(new MaterialListItem("ROCK_SALT_MATERIAL_MAPPING"));
         materialListItems.add(new MaterialListItem("MUDSTONE_MATERIAL_MAPPING"));
         materialListItems.add(new MaterialListItem("LIMESTONE_MATERIAL_MAPPING"));
         materialListItems.add(new MaterialListItem("DOLOMITE_MATERIAL_MAPPING"));

@@ -4,9 +4,11 @@
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.RowConstraints?>
+<?import org.controlsfx.control.textfield.CustomTextField?>
 
-<GridPane id="materialsBox" fx:id="materialsBox" prefHeight="162.0" prefWidth="388.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialsButtonsController">
+<GridPane id="materialsBox" fx:id="materialsBox" hgap="4.0" prefHeight="162.0" prefWidth="388.0" vgap="4.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialsButtonsController">
    <columnConstraints>
       <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" percentWidth="50.0" />
       <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
@@ -18,7 +20,12 @@
    <children>
       <ListView id="materialList" fx:id="materialList" prefHeight="200.0" prefWidth="200.0" GridPane.rowIndex="1" />
       <ListView id="brushList" fx:id="brushList" prefHeight="200.0" prefWidth="200.0" GridPane.columnIndex="1" GridPane.rowIndex="1" />
-      <Label id="materialLabel" fx:id="materialLabel" text="Material:" />
+      <HBox spacing="4.0">
+         <children>
+            <Label id="materialLabel" fx:id="materialLabel" text="Material:" />
+            <CustomTextField id="materialSearchText" fx:id="materialSearchText" HBox.hgrow="ALWAYS" />
+         </children>
+      </HBox>
       <Label id="brushLabel" fx:id="brushLabel" text="Brush:" GridPane.columnIndex="1" />
    </children>
 </GridPane>
