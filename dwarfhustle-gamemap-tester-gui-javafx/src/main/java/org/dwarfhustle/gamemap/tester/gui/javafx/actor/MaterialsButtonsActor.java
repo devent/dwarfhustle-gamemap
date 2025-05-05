@@ -30,6 +30,7 @@ import org.dwarfhustle.gamemap.tester.gui.javafx.messages.MaterialsButtonsCloseM
 import org.dwarfhustle.gamemap.tester.gui.javafx.messages.MaterialsButtonsOpenMessage;
 import org.dwarfhustle.gamemap.tester.gui.javafx.messages.ObjectsButtonsCloseMessage;
 import org.dwarfhustle.gamemap.tester.gui.javafx.messages.ObjectsButtonsOpenMessage;
+import org.dwarfhustle.gamemap.tester.gui.javafx.model.TesterGameSettingsProvider;
 import org.eclipse.collections.api.factory.Maps;
 
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
@@ -93,6 +94,9 @@ public class MaterialsButtonsActor extends AbstractPaneActor<MaterialsButtonsCon
     private GameSettingsProvider gs;
 
     @Inject
+    private TesterGameSettingsProvider tgs;
+
+    @Inject
     private GlobalKeys globalKeys;
 
     @Inject
@@ -122,6 +126,8 @@ public class MaterialsButtonsActor extends AbstractPaneActor<MaterialsButtonsCon
         log.debug("onMaterialsButtonsOpen {}", m);
         runFxThread(() -> {
             m.testerButtonsBox.getChildren().add(0, controller.materialsBox);
+            controller.materialList.getSelectionModel().select(tgs.get().materialListCellSelectedIndex.get());
+            controller.brushList.getSelectionModel().select(tgs.get().brushListCellSelectedIndex.get());
             m.testerButtonsBox.requestLayout();
         });
         return Behaviors.same();

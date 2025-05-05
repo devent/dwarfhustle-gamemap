@@ -34,6 +34,8 @@ import java.util.concurrent.ForkJoinPool;
 import org.apache.commons.lang3.StringUtils;
 import org.dwarfhustle.gamemap.tester.gui.javafx.actor.DwarfhustleGamemapTesterGuiJavafxActorModule;
 import org.dwarfhustle.gamemap.tester.gui.javafx.actor.TesterMainPanelActor;
+import org.dwarfhustle.gamemap.tester.gui.javafx.model.DwarfhustleGamemapTesterGuiJavafxModelModule;
+import org.dwarfhustle.gamemap.tester.gui.javafx.model.TesterGameSettingsProvider;
 
 import com.anrisoftware.dwarfhustle.gamemap.model.cache.AppCachesConfig;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.DwarfhustleGamemapModelResourcesModule;
@@ -131,8 +133,25 @@ public class TerrainLoadGameTest extends AbstractTerrainApp {
                 install(new DwarfhustleGamemapModelResourcesModule());
                 install(new DwarfhustleGamemapGuiJavafxUtilsModule());
                 install(new DwarfhustleGamemapTesterGuiJavafxActorModule());
+                install(new DwarfhustleGamemapTesterGuiJavafxModelModule());
             }
         };
+    }
+
+    @Override
+    @SneakyThrows
+    protected void setupGameSettings() {
+        super.setupGameSettings();
+        val tgs = injector.getInstance(TesterGameSettingsProvider.class);
+        tgs.load();
+    }
+
+    @Override
+    @SneakyThrows
+    protected void saveGameSettings() {
+        super.saveGameSettings();
+        var tgsp = injector.getInstance(TesterGameSettingsProvider.class);
+        tgsp.save();
     }
 
     @Override

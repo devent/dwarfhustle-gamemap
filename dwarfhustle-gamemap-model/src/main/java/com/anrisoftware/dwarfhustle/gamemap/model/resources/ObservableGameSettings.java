@@ -22,6 +22,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
+import com.anrisoftware.dwarfhustle.gamemap.model.resources.ObservableGameSettings.GameSettings;
 import com.anrisoftware.resources.images.external.IconSize;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
@@ -52,7 +53,7 @@ import lombok.ToString;
  *
  * @author Erwin Müller
  */
-public class ObservableGameSettings {
+public class ObservableGameSettings implements ObservableSettings<GameSettings> {
 
     /**
      *
@@ -97,7 +98,6 @@ public class ObservableGameSettings {
         public float timeUpdateInterval = 1 / 30f;
 
         public boolean hideUndiscovered = true;
-
     }
 
     /**
@@ -196,6 +196,7 @@ public class ObservableGameSettings {
         this.mouseEnteredGui = new SimpleBooleanProperty(false);
     }
 
+    @Override
     public void copy(GameSettings other) {
         locale.set(other.locale);
         gameTimeFormat.set(other.gameTimeFormat);

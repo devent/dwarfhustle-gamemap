@@ -86,6 +86,7 @@ import akka.actor.typed.ActorRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import lombok.SneakyThrows;
+import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -215,11 +216,20 @@ public abstract class AbstractTerrainApp extends SimpleApplication {
 
     protected abstract void loadTerrain();
 
-    private void setupGameSettings() {
-        var gs = injector.getInstance(GameSettingsProvider.class).get();
+    @SneakyThrows
+    protected void setupGameSettings() {
+        var gsp = injector.getInstance(GameSettingsProvider.class);
+        gsp.load();
+        val gs = gsp.get();
         gs.visibleDepthLayers.set(4);
         gs.currentMap.set(gm.getId());
         gs.currentWorld.set(wm.getId());
+    }
+
+    @SneakyThrows
+    protected void saveGameSettings() {
+        var gsp = injector.getInstance(GameSettingsProvider.class);
+        gsp.save();
     }
 
     private void setupApp() {
@@ -489,6 +499,7 @@ public abstract class AbstractTerrainApp extends SimpleApplication {
     @Override
     public void stop(boolean waitFor) {
         actor.get().tell(new ShutdownMessage());
+        saveGameSettings();
         super.stop(waitFor);
     }
 
