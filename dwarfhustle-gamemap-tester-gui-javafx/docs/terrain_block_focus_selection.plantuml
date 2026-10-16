@@ -1,0 +1,54 @@
+@startuml
+title Terrain Block Focus and Selection
+
+start
+:Mouse Moved;
+group TerrainSelectBlockState
+:onMouseMotionEvent;
+
+:updateFocusedBlock;
+:onSaveCursor#accept;
+group TerrainActor
+if (old cursor != new cursor?) then
+:send MapCursorUpdateMessage;
+note
+Receivers:
+* InfoPanelActor: update info pane.
+* TerrainActor: move Block object.
+* TesterMainPanelActor: update level bar and label.
+end note
+endif
+end group
+
+if (selecting?) then (yes)
+while (from mouseCurrentLocation to mouseStartLocation)
+:onSelectBlock#accept;
+group TerrainActor
+if (already selected block?) then (yes)
+:Remove block from selected blocks;
+else
+:Add block to selected blocks;
+endif
+:send MapSelectedUpdateMessage;
+end group
+endwhile
+endif
+
+
+end group
+end
+
+start
+:Left Mouse Clicked;
+group TerrainSelectBlockState
+:onAction;
+if (isPressed?) then (yes)
+:Set selecting true;
+:Set mouseStartLocation;
+else
+:Set selecting false;
+endif
+end group
+end
+
+@enduml

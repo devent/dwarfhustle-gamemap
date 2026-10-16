@@ -28,8 +28,6 @@ import java.util.concurrent.CompletionStage;
 import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialsButtonsController;
 import org.dwarfhustle.gamemap.tester.gui.javafx.messages.MaterialsButtonsCloseMessage;
 import org.dwarfhustle.gamemap.tester.gui.javafx.messages.MaterialsButtonsOpenMessage;
-import org.dwarfhustle.gamemap.tester.gui.javafx.messages.ObjectsButtonsCloseMessage;
-import org.dwarfhustle.gamemap.tester.gui.javafx.messages.ObjectsButtonsOpenMessage;
 import org.dwarfhustle.gamemap.tester.gui.javafx.model.TesterGameSettingsProvider;
 import org.eclipse.collections.api.factory.Maps;
 
@@ -126,8 +124,6 @@ public class MaterialsButtonsActor extends AbstractPaneActor<MaterialsButtonsCon
         log.debug("onMaterialsButtonsOpen {}", m);
         runFxThread(() -> {
             m.testerButtonsBox.getChildren().add(0, controller.materialsBox);
-            controller.materialList.getSelectionModel().select(tgs.get().materialListCellSelectedIndex.get());
-            controller.brushList.getSelectionModel().select(tgs.get().brushListCellSelectedIndex.get());
             m.testerButtonsBox.requestLayout();
         });
         return Behaviors.same();
@@ -145,45 +141,24 @@ public class MaterialsButtonsActor extends AbstractPaneActor<MaterialsButtonsCon
         return Behaviors.same();
     }
 
-    /**
-     * Processing {@link ObjectsButtonsOpenMessage}.
-     */
-    private Behavior<Message> onObjectsButtonsOpen(ObjectsButtonsOpenMessage m) {
-        log.debug("onObjectsButtonsOpen {}", m);
-        runFxThread(() -> {
-            m.testerButtonsBox.requestLayout();
-        });
-        return Behaviors.same();
-    }
-
-    /**
-     * Processing {@link ObjectsButtonsCloseMessage}.
-     */
-    private Behavior<Message> onObjectsButtonsClose(ObjectsButtonsCloseMessage m) {
-        log.debug("onObjectsButtonsClose {}", m);
-        runFxThread(() -> {
-            m.testerButtonsBox.requestLayout();
-        });
-        return Behaviors.same();
-    }
-
     @Override
     protected BehaviorBuilder<Message> getBehaviorAfterAttachGui() {
         final var c = is.controller;
         this.controller = c;
         runFxThread(() -> {
-            c.setup(injector);
+            c.setup(injector, tgs.get());
             c.updateLocale(Locale.US, appTexts, appIcons, IconSize.SMALL);
             c.initListeners(globalKeys, keyMappings);
             c.setOnMouseEnteredGui(entered -> {
                 gs.get().mouseEnteredGui.set(entered);
             });
+            c.brushList.getSelectionModel().selectedItemProperty().addListener((o, ov, nv) -> {
+                System.out.println(nv); // TODO
+            });
         });
         return super.getBehaviorAfterAttachGui()//
                 .onMessage(MaterialsButtonsOpenMessage.class, this::onMaterialsButtonsOpen)//
                 .onMessage(MaterialsButtonsCloseMessage.class, this::onMaterialsButtonsClose)//
-                .onMessage(ObjectsButtonsOpenMessage.class, this::onObjectsButtonsOpen)//
-                .onMessage(ObjectsButtonsCloseMessage.class, this::onObjectsButtonsClose)//
         ;
     }
 

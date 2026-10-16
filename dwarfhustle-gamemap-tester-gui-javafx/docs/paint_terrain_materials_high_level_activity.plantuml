@@ -1,0 +1,95 @@
+@startuml
+title Terrain paint with materials, high level activity.
+start
+:User selects toggle button "Paint";
+:Open materials list;
+:Open brushes list;
+fork
+:User selects a material;
+fork again
+:User selects a brush;
+fork again
+:Start continued selection mode;
+end fork
+group Paint terrain
+:User select block with left mouse click;
+:Update terrain with material on selected block and around the brush;
+end group
+if (User press "Paint" button?) then (yes)
+(no) elseif (User press "Objects" button?) then (yes)
+(no) elseif (User press "Time" button?) then (yes)
+endif
+:End continued selection mode;
+:Close materials list;
+:Close brushes list;
+end
+
+start
+:Click on Paint Button;
+partition "TesterKeyMapping" {
+:Send MaterialsButtonsOpenTriggeredMessage;
+}
+partition "TesterMainPanelActor" {
+fork
+:Send ObjectsButtonsCloseMessage;
+fork again
+:Send TimeButtonsCloseMessage;
+fork again
+:Send MaterialsButtonsOpenMessage;
+fork again
+:Send StopInsertObjectMessage;
+fork again
+:Send StopDeleteObjectMessage;
+fork again
+:Send StopTimeSetMessage;
+fork again
+:Create Paint Terrain Actor;
+:Send StartPaintTerrainMessage;
+end fork
+}
+fork
+partition "MaterialsButtonsActor" {
+:Attach Materials Box;
+}
+fork again
+partition "PaintTerrainActor" {
+:Send SetContinuedSelectingModeMessage;
+}
+end fork
+partition "TerrainActor" {
+:continuedSelectEnabled set to true;
+}
+:Left Mouse Click pressed;
+partition "TerrainSelectBlockState" {
+:continuedSelectInProgress set to true;
+while (Left Mouse Click pressed?)
+:call onSelectObject;
+:Mouse Cursor moved;
+endwhile
+}
+:Close Paint Button;
+partition "TesterKeyMapping" {
+:Send MaterialsButtonsCloseTriggeredMessage;
+}
+partition "TesterMainPanelActor" {
+fork
+:Send MaterialsButtonsCloseMessage;
+fork again
+:Send StopPaintTerrainMessage;
+end fork
+}
+fork
+partition "MaterialsButtonsActor" {
+:Remove Materials Box;
+}
+fork again
+partition "PaintTerrainActor" {
+:Send SetContinuedSelectingModeMessage;
+}
+partition "TerrainActor" {
+:continuedSelectEnabled set to false;
+}
+end fork
+end
+
+@enduml

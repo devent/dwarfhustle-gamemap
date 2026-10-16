@@ -35,8 +35,7 @@ import org.eclipse.collections.api.list.MutableList;
 import org.eclipse.collections.api.map.primitive.IntObjectMap;
 
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.GameTickMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapTileEmptyUnderCursorMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapTileUnderCursorMessage;
+import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapCursorUpdateMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MouseEnteredGuiMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MouseExitedGuiMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetSelectedObjectMessage;
@@ -169,15 +168,9 @@ public class InfoPanelActor extends AbstractPaneActor<InfoPaneController> {
         ;
     }
 
-    private Behavior<Message> onMapTileUnderCursor(MapTileUnderCursorMessage m) {
-        log.trace("onMapTileUnderCursor {}", m);
+    private Behavior<Message> onMapCursorUpdate(MapCursorUpdateMessage m) {
+        log.trace("onMapCursorUpdate {}", m);
         updateInfoPane();
-        return Behaviors.same();
-    }
-
-    private Behavior<Message> onMapTileEmptyUnderCursor(MapTileEmptyUnderCursorMessage m) {
-        log.trace("onMapTileEmptyUnderCursor {}", m);
-        clearInfoPane();
         return Behaviors.same();
     }
 
@@ -214,8 +207,7 @@ public class InfoPanelActor extends AbstractPaneActor<InfoPaneController> {
         return super.getBehaviorAfterAttachGui()//
                 .onMessage(MouseEnteredGuiMessage.class, this::onMouseEnteredGui)//
                 .onMessage(MouseExitedGuiMessage.class, this::onMouseExitedGui)//
-                .onMessage(MapTileUnderCursorMessage.class, this::onMapTileUnderCursor)//
-                .onMessage(MapTileEmptyUnderCursorMessage.class, this::onMapTileEmptyUnderCursor)//
+                .onMessage(MapCursorUpdateMessage.class, this::onMapCursorUpdate)//
                 .onMessage(GameTickMessage.class, this::onGameTick)//
                 .onMessage(SetSelectedObjectMessage.class, this::onSetSelectedObject)//
         ;

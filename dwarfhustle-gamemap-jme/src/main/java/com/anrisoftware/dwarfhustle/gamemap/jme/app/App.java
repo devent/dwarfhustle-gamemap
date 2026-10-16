@@ -75,7 +75,7 @@ public class App extends SimpleApplication {
         private File gamedir;
 
         @Option(names = { "-skip" }, paramLabel = "SKIP-LOAD", description = "skip loading of the world")
-        private final boolean skipLoad = false;
+        private boolean skipLoad = false;
 
         @Option(names = { "-db-server" }, paramLabel = "DB-SERVER", description = "the database server host")
         private final String dbServer = "";

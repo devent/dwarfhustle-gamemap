@@ -73,9 +73,9 @@ import com.anrisoftware.dwarfhustle.gamemap.jme.model.CollectChunksUpdate.Collec
 import com.anrisoftware.dwarfhustle.gamemap.jme.terrain.BlockModelUpdate.BlockModelUpdateFactory;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.AppPausedMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapCursorUpdateMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapTileUnderCursorMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MouseEnteredGuiMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MouseExitedGuiMessage;
+import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetContinuedSelectingModeMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetMultiBlockSelectingModeMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetSelectedObjectMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetSingleBlockSelectingFinishedMessage;
@@ -433,13 +433,12 @@ public class TerrainActor {
             });
             is.selectBlockState.setOnSaveCursor(c -> {
                 final val gm0 = getGameMap(is.og, m.gm);
-                if (gm0.getCursor().equals(c.getX(), c.getY(), c.getZ())) {
+                if (gm0.getCursor().equals(c)) {
                     return;
                 }
                 gm0.setCursor(c);
                 setGameMap(is.os, gm0);
                 actor.tell(new MapCursorUpdateMessage(c));
-                actor.tell(new MapTileUnderCursorMessage(c));
             });
             is.selectBlockState.setOnSelectSet((s, e) -> {
                 final var gm0 = getGameMap(is.og, m.gm);
@@ -459,6 +458,12 @@ public class TerrainActor {
             is.selectBlockState.setOnSelectClear(() -> {
                 val gm0 = getGameMap(is.og, m.gm);
                 gm0.clearSelectedBlocks();
+                setGameMap(is.os, gm0);
+            });
+            is.selectBlockState.setOnAddSelect(pos -> {
+                val gm0 = getGameMap(is.og, m.gm);
+                gm0.addSelectedBlock(pos);
+                System.out.println(pos); // TODO
                 setGameMap(is.os, gm0);
             });
             is.selectBlockState.initKeys();
@@ -853,6 +858,16 @@ public class TerrainActor {
     }
 
     /**
+     * @see SetContinuedSelectingModeMessage
+     */
+    @SneakyThrows
+    private Behavior<Message> onSetContinuedSelectingMode(SetContinuedSelectingModeMessage m) {
+        log.trace("onSetContinuedSelectingMode {}", m);
+        is.selectBlockState.setContinuedSelectEnabled(m.enabled);
+        return Behaviors.same();
+    }
+
+    /**
      * Returns a behavior for the messages:
      *
      * <ul>
@@ -868,6 +883,7 @@ public class TerrainActor {
                 .onMessage(MapCursorUpdateMessage.class, this::onMapCursorUpdate)//
                 .onMessage(SetMultiBlockSelectingModeMessage.class, this::onSetMultiBlockSelectingMode)//
                 .onMessage(SetSingleBlockSelectingModeMessage.class, this::onSetSingleBlockSelectingMode)//
+                .onMessage(SetContinuedSelectingModeMessage.class, this::onSetContinuedSelectingMode)//
         ;
     }
 }

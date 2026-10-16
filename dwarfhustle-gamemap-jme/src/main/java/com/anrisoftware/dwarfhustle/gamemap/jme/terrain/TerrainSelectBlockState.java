@@ -106,6 +106,12 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
 
     private Consumer<GameBlockPos> onSelectObject;
 
+    private boolean continuedSelectEnabled = false;
+
+    private boolean continuedSelectInProgress = false;
+
+    private Consumer<GameBlockPos> setOnAddSelect;
+
     @Inject
     public TerrainSelectBlockState() {
         super(TerrainSelectBlockState.class.getSimpleName());
@@ -126,6 +132,14 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
 
     public void setOnSelectSet(BiConsumer<GameBlockPos, GameBlockPos> onSelectSet) {
         this.onSelectSet = onSelectSet;
+    }
+
+    public void setContinuedSelectEnabled(boolean enabled) {
+        this.continuedSelectEnabled = enabled;
+        if (!enabled) {
+            this.selecting = false;
+            onSelectClear.run();
+        }
     }
 
     public void setMultiSelectEnabled(boolean enabled) {
@@ -150,6 +164,10 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
 
     public void setOnSelectClear(Runnable onSelectClear) {
         this.onSelectClear = onSelectClear;
+    }
+
+    public void setOnAddSelect(Consumer<GameBlockPos> setOnAddSelect) {
+        this.setOnAddSelect = setOnAddSelect;
     }
 
     @Override
@@ -209,6 +227,10 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
                     this.selecting = false;
                     collectSingleSelectedBlocks();
                 }
+                if (continuedSelectEnabled) {
+                    setOnAddSelect.accept(oldCursor.clone());
+                    continuedSelectInProgress = true;
+                }
             }
             if (!isPressed && selecting) {
                 this.selecting = false;
@@ -216,6 +238,9 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
                 this.selectEndMouse.y = mouse.y;
                 if (multiSelectEnabled) {
                     collectMultiSelectedBlocks();
+                }
+                if (continuedSelectEnabled) {
+                    continuedSelectInProgress = false;
                 }
             }
             break;
@@ -248,6 +273,9 @@ public class TerrainSelectBlockState extends BaseAppState implements ActionListe
         mouse.x = evt.getX();
         mouse.y = evt.getY();
         updateFocusedBlock();
+        if (continuedSelectInProgress) {
+            setOnAddSelect.accept(oldCursor.clone());
+        }
     }
 
     @SneakyThrows

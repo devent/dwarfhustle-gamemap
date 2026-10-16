@@ -28,6 +28,7 @@ import org.controlsfx.control.textfield.CustomTextField;
 import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.BrushListCell.BrushListItem;
 import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialListCell.MaterialListItem;
 import org.dwarfhustle.gamemap.tester.gui.javafx.controllers.MaterialListCell.MaterialListItemSeperator;
+import org.dwarfhustle.gamemap.tester.gui.javafx.model.ObservableTesterGameSettings;
 import org.eclipse.collections.impl.factory.Lists;
 
 import com.anrisoftware.dwarfhustle.gui.javafx.controllers.GlobalKeys;
@@ -76,7 +77,7 @@ public class MaterialsButtonsController {
 
     public ObservableList<TextImageListItem> brushListItems;
 
-    public void setup(Injector injector) {
+    public void setup(Injector injector, ObservableTesterGameSettings tgs) {
         log.debug("setup()");
         List<TextImageListItem> materialListItems = Lists.mutable.empty();
         this.materialListItems = FXCollections.observableList(materialListItems);
@@ -95,6 +96,14 @@ public class MaterialsButtonsController {
         this.brushListItems = FXCollections.observableList(brushListItems);
         setupMaterialList();
         setupBrushList();
+        materialList.getSelectionModel().select(tgs.materialListCellSelectedIndex.get());
+        materialList.getSelectionModel().selectedIndexProperty().addListener((o, ov, nv) -> {
+            tgs.materialListCellSelectedIndex.set(nv.intValue());
+        });
+        brushList.getSelectionModel().select(tgs.brushListCellSelectedIndex.get());
+        brushList.getSelectionModel().selectedIndexProperty().addListener((o, ov, nv) -> {
+            tgs.brushListCellSelectedIndex.set(nv.intValue());
+        });
     }
 
     private void setupBrushList() {

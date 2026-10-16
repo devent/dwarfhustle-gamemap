@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.function.Function;
 
-import com.anrisoftware.dwarfhustle.gamemap.model.resources.ObservableGameSettings.GameSettings;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.inject.Inject;
@@ -69,14 +68,14 @@ public class AbstractFileLoadProvider<T, L extends ObservableSettings<T>> implem
     public void load(File file) throws IOException {
         if (file.exists()) {
             log.trace("Load settings from {}", file);
-            var p = mapper.readValue(file, GameSettings.class);
+            var p = mapper.readValue(file, gs.getClass());
             ogs.copy((T) p);
         }
     }
 
     @SuppressWarnings("unchecked")
     public void loadFromString(String s) throws IOException {
-        var p = mapper.readValue(s, GameSettings.class);
+        var p = mapper.readValue(s, gs.getClass());
         ogs.copy((T) p);
     }
 

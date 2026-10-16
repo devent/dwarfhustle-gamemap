@@ -41,7 +41,7 @@ import java.util.concurrent.CompletionStage;
 import org.dwarfhustle.gamemap.tester.gui.javafx.messages.MaterialSetTriggeredMessage;
 import org.eclipse.collections.api.factory.primitive.IntLists;
 
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetMultiBlockSelectingModeMessage;
+import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetContinuedSelectingModeMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
 import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
@@ -240,7 +240,7 @@ public class PaintTerrainActor {
      */
     private Behavior<Message> onStartPaintTerrain(StartPaintTerrainMessage m) {
         log.trace("onStartPaintTerrain");
-        actor.tell(new SetMultiBlockSelectingModeMessage(true));
+        actor.tell(new SetContinuedSelectingModeMessage(true));
         return Behaviors.same();
     }
 
@@ -249,7 +249,7 @@ public class PaintTerrainActor {
     */
     private Behavior<Message> onStopPaintTerrain(StopPaintTerrainMessage m) {
         log.trace("onStopPaintTerrain");
-        actor.tell(new SetMultiBlockSelectingModeMessage(false));
+        actor.tell(new SetContinuedSelectingModeMessage(false));
         return Behaviors.stopped();
     }
 

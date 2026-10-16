@@ -23,12 +23,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 
 /**
- * Message that there is currently no map tile under the cursor.
+ * Message to enable or to disable continued selecting mode.
  *
  * @author Erwin Müller, {@code <erwin@muellerpublic.de>}
  */
 @RequiredArgsConstructor
 @ToString(callSuper = true)
-public class MapTileEmptyUnderCursorMessage extends Message {
+public class SetContinuedSelectingModeMessage extends Message {
 
+    public final boolean enabled;
 }
