@@ -42,6 +42,10 @@ public class AbstractFileLoadProvider<T, L extends ObservableSettings<T>> implem
         return new File(defaultSettingsFile);
     }
 
+    public void setMapper(ObjectMapper mapper) {
+        this.mapper = mapper;
+    }
+
     @Override
     public L get() {
         return ogs;

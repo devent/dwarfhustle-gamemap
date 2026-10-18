@@ -40,4 +40,8 @@ public class GameSettingsProvider extends AbstractFileLoadProvider<GameSettings,
         super(GAME_SETTINGS_FILE, DEFAULT_GAME_SETTINGS_FILE, new GameSettings(), ObservableGameSettings::new);
     }
 
+    public GameSettingsProvider(GameSettings gs) {
+        super(GAME_SETTINGS_FILE, DEFAULT_GAME_SETTINGS_FILE, gs, ObservableGameSettings::new);
+    }
+
 }
