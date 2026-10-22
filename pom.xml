@@ -37,7 +37,6 @@
 		<license.custom.license.template>src/main/resources/AGPL-3.txt</license.custom.license.template>
 		<!-- Versions -->
 		<dwarfhustle.custom.model.version>0.0.3-SNAPSHOT</dwarfhustle.custom.model.version>
-		<globalpom.custom.akka.version>2.6.17</globalpom.custom.akka.version>
 	</properties>
 	<licenses>
 		<license>
@@ -108,13 +107,6 @@
 				<artifactId>dwarfhustle-model-objects</artifactId>
 				<version>${dwarfhustle.custom.model.version}</version>
 			</dependency>
-
-            <dependency>
-                <groupId>com.typesafe.akka</groupId>
-                <artifactId>akka-actor-typed_${scala.binary.version}</artifactId>
-                <version>${globalpom.custom.akka.version}</version>
-            </dependency>
-
 		</dependencies>
 	</dependencyManagement>
 	<build>
