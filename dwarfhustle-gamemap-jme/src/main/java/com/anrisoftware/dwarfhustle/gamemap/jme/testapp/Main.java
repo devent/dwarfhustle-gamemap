@@ -21,431 +21,328 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 
 import javax.imageio.ImageIO;
 
-import com.jme3.app.DebugKeysAppState;
-import com.jme3.app.FlyCamAppState;
-import com.jme3.app.LostFocusBehavior;
 import com.jme3.app.SimpleApplication;
-import com.jme3.app.StatsAppState;
-import com.jme3.app.state.ConstantVerifierState;
-import com.jme3.collision.CollisionResult;
-import com.jme3.collision.CollisionResults;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.AnalogListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseAxisTrigger;
-import com.jme3.input.controls.MouseButtonTrigger;
-import com.jme3.light.AmbientLight;
-import com.jme3.light.DirectionalLight;
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
-import com.jme3.scene.shape.Sphere;
+import com.jme3.scene.shape.Box;
 import com.jme3.system.AppSettings;
 
-/**
- * Top-down zoomable and pannable layer viewer with persistent 64x64 block
- * properties, interactive layer selection (+ / - keys, mouse wheel).
- *
- * Heightmap import is now programmatic via
- * loadHeightmapFromStream(InputStream).
- */
 public class Main extends SimpleApplication {
 
-    // world (at least 512x512x512)
-    private static final int WORLD_SIZE = 512;
-    private static final int CHUNK_SIZE = 16;
+    public static final int MAX_MAP_SIZE = 512;
+    public static final int GRID_SIZE = 64;
+    public static final int MAX_VISIBLE_SIZE = 64;
+    public static final int MIN_VISIBLE_SIZE = 1;
 
-    // default layer (Y) we will render and interact with
-    private int layerY = 64;
+    private final TileCell[] cells = new TileCell[GRID_SIZE * GRID_SIZE];
+    private final Material[] terrainMaterials = new Material[6];
 
-    // visible square size limits (blocks)
-    private static final int MAX_SIZE = 64;
-    private static final int MIN_SIZE = 24;
-
-    // runtime visible size (starts at MAX_SIZE)
-    private int visibleSize = MAX_SIZE;
-
-    private BlockWorld world;
     private Node layerNode;
 
-    // top-left of the 64x64 logical numbering grid (world coords)
-    private int gridOriginX, gridOriginZ;
-
-    // heatmap toggle
-    private boolean heatmap = false;
+    private MapImageLoader.MapData mapData;
 
     private BufferedImage preloadedImage;
 
-    private static final int WORLD_HEIGHT = 512;
+    private int gridOriginX;
+    private int gridOriginZ;
+    private int visibleSize = MAX_VISIBLE_SIZE;
 
-    private int mapSizeX = 512;
-    private int mapSizeZ = 512;
+    private int layerY = 0;
 
     public static void main(String[] args) throws IOException {
         Main app = new Main();
 
-        // load BufferedImage before starting the app
-        BufferedImage img;
-        try (InputStream in = Files
-                .newInputStream(Paths.get("/home/devent/Downloads/heightmaps_20261020_101759_1762m-64-64.png"))) {
-            img = ImageIO.read(in);
+        Path path = Path.of("/home/devent/Downloads/heightmaps_20261020_101759_1762m-64-64.png");
+        if (Files.exists(path)) {
+            app.setPreloadedImage(ImageIO.read(path.toFile()));
         }
-        app.setPreloadedImage(img);
 
         app.start();
     }
 
     public Main() {
-        super(new StatsAppState(), new ConstantVerifierState(), new DebugKeysAppState(), new FlyCamAppState());
         setShowSettings(false);
-        var s = new AppSettings(true);
-        s.setResizable(true);
-        s.setWidth(1920);
-        s.setHeight(1080);
-        s.setVSync(false);
-        s.setOpenCLSupport(false);
-        setLostFocusBehavior(LostFocusBehavior.PauseOnLostFocus);
-        setSettings(s);
+        AppSettings settings = new AppSettings(true);
+        settings.setResizable(true);
+        settings.setWidth(1920);
+        settings.setHeight(1080);
+        settings.setVSync(false);
+        settings.setOpenCLSupport(false);
+        setSettings(settings);
+    }
+
+    public void setPreloadedImage(BufferedImage image) {
+        this.preloadedImage = image;
+    }
+
+    public void loadHeightmapFromStream(InputStream in) throws IOException {
+        BufferedImage image = ImageIO.read(in);
+        loadMapFromImage(image);
     }
 
     @Override
     public void simpleInitApp() {
         flyCam.setEnabled(false);
-        // map size is derived from preloaded image if provided, otherwise default
-        // 512x512
-        if (preloadedImage != null) {
-            mapSizeX = preloadedImage.getWidth();
-            mapSizeZ = preloadedImage.getHeight();
 
-            // minimum accepted image size is 64x64
-            if (mapSizeX < 64 || mapSizeZ < 64) {
-                throw new IllegalArgumentException("Image too small: minimum accepted size is 64x64");
-            }
-        }
-
-        world = new BlockWorld(mapSizeX, WORLD_HEIGHT, mapSizeZ, CHUNK_SIZE);
-        layerNode = new Node("layer");
+        layerNode = new Node("layerNode");
         rootNode.attachChild(layerNode);
 
+        initTerrainMaterials();
+        createCellGrid();
+
         if (preloadedImage != null) {
-            try {
-                world.loadHeightMap(preloadedImage);
-                System.out.println("Loaded heightmap: " + mapSizeX + "x" + mapSizeZ);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+            loadMapFromImage(preloadedImage);
         }
 
-        // visible size is 64x64 for all valid maps (minimum accepted size is 64x64)
-        visibleSize = Math.min(64, Math.min(mapSizeX, mapSizeZ));
-
-        gridOriginX = 0;
-        gridOriginZ = 0;
-        clampGridOrigin();
-
-        viewPort.setBackgroundColor(new ColorRGBA(0.02f, 0.03f, 0.08f, 1f));
-
-        AmbientLight ambient = new AmbientLight();
-        ambient.setColor(new ColorRGBA(0.8f, 0.8f, 0.85f, 1f));
-        rootNode.addLight(ambient);
-
-        DirectionalLight sun = new DirectionalLight();
-        sun.setDirection(new Vector3f(-0.7f, -1f, -0.5f).normalizeLocal());
-        sun.setColor(new ColorRGBA(1f, 0.95f, 0.85f, 1f));
-        rootNode.addLight(sun);
-
+        initInput();
         positionCameraForVisibleSize();
-        rebuildLayerMesh();
+        refreshVisibleWindow();
+    }
 
-        // input: left click to place an object on the clicked block on the layer
-        inputManager.addMapping("Place", new MouseButtonTrigger(MouseInput.BUTTON_LEFT));
-        inputManager.addListener(placeListener, "Place");
-
-        // zoom keys: Z = zoom in (smaller visible area), X = zoom out (larger)
-        inputManager.addMapping("ZoomIn", new KeyTrigger(KeyInput.KEY_Z));
-        inputManager.addMapping("ZoomOut", new KeyTrigger(KeyInput.KEY_X));
-        inputManager.addListener(zoomListener, "ZoomIn", "ZoomOut");
-
-        // pan with arrow keys (one block per press)
+    private void initInput() {
         inputManager.addMapping("PanLeft", new KeyTrigger(KeyInput.KEY_LEFT));
         inputManager.addMapping("PanRight", new KeyTrigger(KeyInput.KEY_RIGHT));
-        inputManager.addMapping("PanUp", new KeyTrigger(KeyInput.KEY_UP)); // north
-        inputManager.addMapping("PanDown", new KeyTrigger(KeyInput.KEY_DOWN)); // south
-        inputManager.addListener(panListener, "PanLeft", "PanRight", "PanUp", "PanDown");
-
-        // heatmap toggle H
-        inputManager.addMapping("ToggleHeatmap", new KeyTrigger(KeyInput.KEY_H));
-        inputManager.addListener(heatmapListener, "ToggleHeatmap");
-
-        // layer up/down keys (equals/+ and minus/- including numpad)
-        inputManager.addMapping("LayerUp", new KeyTrigger(KeyInput.KEY_EQUALS), // '=' (often requires shift to get '+')
-                new KeyTrigger(KeyInput.KEY_ADD)); // numpad '+'
-        inputManager.addMapping("LayerDown", new KeyTrigger(KeyInput.KEY_MINUS), // '-'
-                new KeyTrigger(KeyInput.KEY_SUBTRACT));// numpad '-'
-        inputManager.addListener(layerKeyListener, "LayerUp", "LayerDown");
-
-        // mouse wheel (axis) for layer changes
+        inputManager.addMapping("PanUp", new KeyTrigger(KeyInput.KEY_UP));
+        inputManager.addMapping("PanDown", new KeyTrigger(KeyInput.KEY_DOWN));
+        inputManager.addMapping("ZoomIn", new KeyTrigger(KeyInput.KEY_Z));
+        inputManager.addMapping("ZoomOut", new KeyTrigger(KeyInput.KEY_X));
         inputManager.addMapping("WheelUp", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, false));
         inputManager.addMapping("WheelDown", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, true));
-        inputManager.addListener(wheelListener, "WheelUp", "WheelDown");
-    }
 
-    /** Set a preloaded heightmap image before calling start(). */
-    public void setPreloadedImage(BufferedImage img) {
-        this.preloadedImage = img;
-    }
-
-    /**
-     * Programmatic heightmap loader. Accepts an InputStream (PNG image), enqueues
-     * work on the jME thread, installs the heightmap, recenters/clamps the grid
-     * origin to the top-left, and rebuilds the mesh.
-     *
-     * The world size now follows the image size, while the visible window remains
-     * capped at 64x64 and will shrink for smaller images.
-     */
-    public void loadHeightmapFromStream(InputStream in) {
-        enqueue(() -> {
-            try {
-                boolean ok = world.loadHeightMap(in);
-                if (ok) {
-                    System.out.println("Heightmap loaded from stream: " + world.worldSizeX + "x" + world.worldSizeZ);
-
-                    // world size follows image size
-                    gridOriginX = 0;
-                    gridOriginZ = 0;
-
-                    // visible size is 64x64 at max, but can shrink for smaller maps
-                    visibleSize = Math.min(64, Math.min(world.worldSizeX, world.worldSizeZ));
-                    if (visibleSize < 1) {
-                        visibleSize = 1;
-                    }
-
-                    clampGridOrigin();
-                    positionCameraForVisibleSize();
-                    rebuildLayerMesh();
-                } else {
-                    System.out.println("Heightmap could not be loaded into the world.");
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-                System.out.println("Failed to load heightmap from stream: " + e.getMessage());
-            }
-        });
-    }
-
-    private final ActionListener placeListener = new ActionListener() {
-        @Override
-        public void onAction(String name, boolean isPressed, float tpf) {
-            if (!isPressed)
+        ActionListener listener = (name, pressed, tpf) -> {
+            if (!pressed) {
                 return;
-
-            Vector3f click3d = cam.getWorldCoordinates(inputManager.getCursorPosition(), 0f);
-            Vector3f dir = cam.getWorldCoordinates(inputManager.getCursorPosition(), 1f).subtractLocal(click3d)
-                    .normalizeLocal();
-            com.jme3.math.Ray ray = new com.jme3.math.Ray(click3d, dir);
-
-            CollisionResults results = new CollisionResults();
-            layerNode.collideWith(ray, results);
-            if (results.size() > 0) {
-                CollisionResult cr = results.getClosestCollision();
-                Vector3f pt = cr.getContactPoint();
-
-                int bx = (int) Math.floor(pt.x);
-                int by = layerY;
-                int bz = (int) Math.floor(pt.z);
-
-                float objX = bx + 0.5f;
-                float objZ = bz + 0.5f;
-                float objY = by + 1.0f + 0.25f;
-
-                Sphere sph = new Sphere(16, 16, 0.25f);
-                Geometry g = new Geometry("placed", sph);
-                Material mat = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-                mat.setColor("Color", ColorRGBA.randomColor());
-                g.setMaterial(mat);
-                g.setLocalTranslation(objX, objY, objZ);
-                rootNode.attachChild(g);
             }
-        }
-    };
 
-    private final ActionListener zoomListener = new ActionListener() {
-        @Override
-        public void onAction(String name, boolean isPressed, float tpf) {
-            if (!isPressed)
-                return;
-            if ("ZoomIn".equals(name)) {
-                setVisibleSize(visibleSize - 1);
-            } else if ("ZoomOut".equals(name)) {
-                setVisibleSize(visibleSize + 1);
-            }
-        }
-    };
-
-    private final ActionListener panListener = new ActionListener() {
-        @Override
-        public void onAction(String name, boolean isPressed, float tpf) {
-            if (!isPressed)
-                return;
-            if ("PanLeft".equals(name)) {
+            switch (name) {
+            case "PanLeft":
                 pan(-1, 0);
-            } else if ("PanRight".equals(name)) {
+                break;
+            case "PanRight":
                 pan(1, 0);
-            } else if ("PanUp".equals(name)) {
-                pan(0, -1); // north/decrease Z
-            } else if ("PanDown".equals(name)) {
-                pan(0, 1); // south/increase Z
+                break;
+            case "PanUp":
+                pan(0, -1);
+                break;
+            case "PanDown":
+                pan(0, 1);
+                break;
+            case "ZoomIn":
+                setVisibleSize(visibleSize - 1);
+                break;
+            case "ZoomOut":
+                setVisibleSize(visibleSize + 1);
+                break;
+            default:
+                break;
             }
-        }
-    };
+        };
 
-    private final ActionListener heatmapListener = new ActionListener() {
-        @Override
-        public void onAction(String name, boolean isPressed, float tpf) {
-            if (!isPressed)
-                return;
-            heatmap = !heatmap;
-            System.out.println("Heatmap: " + (heatmap ? "ON" : "OFF"));
-            rebuildLayerMesh();
-        }
-    };
+        inputManager.addListener(listener, "PanLeft", "PanRight", "PanUp", "PanDown", "ZoomIn", "ZoomOut");
 
-    private final ActionListener layerKeyListener = new ActionListener() {
-        @Override
-        public void onAction(String name, boolean isPressed, float tpf) {
-            if (!isPressed)
-                return;
-            if ("LayerUp".equals(name)) {
-                changeLayer(1);
-            } else if ("LayerDown".equals(name)) {
-                changeLayer(-1);
-            }
-        }
-    };
-
-    private final AnalogListener wheelListener = new AnalogListener() {
-        @Override
-        public void onAnalog(String name, float value, float tpf) {
+        AnalogListener wheelListener = (name, value, tpf) -> {
             if ("WheelUp".equals(name)) {
                 changeLayer(1);
             } else if ("WheelDown".equals(name)) {
                 changeLayer(-1);
             }
-        }
-    };
-
-    private void changeLayer(int delta) {
-        int newLayer = layerY + delta;
-        setLayerY(newLayer);
+        };
+        inputManager.addListener(wheelListener, "WheelUp", "WheelDown");
     }
 
-    private void setLayerY(int newLayer) {
-        int clamped = Math.max(0, Math.min(WORLD_SIZE - 1, newLayer));
-        if (clamped == layerY)
+    private void initTerrainMaterials() {
+        terrainMaterials[0] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[0].setColor("Color", ColorRGBA.Black); // air
+
+        terrainMaterials[1] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[1].setColor("Color", ColorRGBA.Blue); // water
+
+        terrainMaterials[2] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[2].setColor("Color", ColorRGBA.Yellow); // sand
+
+        terrainMaterials[3] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[3].setColor("Color", new ColorRGBA(0.55f, 0.33f, 0.12f, 1f)); // dirt
+
+        terrainMaterials[4] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[4].setColor("Color", ColorRGBA.Gray); // stone
+
+        terrainMaterials[5] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[5].setColor("Color", ColorRGBA.White); // fallback
+    }
+
+    private void createCellGrid() {
+        for (int z = 0; z < GRID_SIZE; z++) {
+            for (int x = 0; x < GRID_SIZE; x++) {
+                int idx = z * GRID_SIZE + x;
+
+                Box box = new Box(0.5f, 0.5f, 0.5f);
+                Geometry geometry = new Geometry("cell_" + x + "_" + z, box);
+
+                TileCell cell = new TileCell();
+                cell.x = x;
+                cell.z = z;
+                cell.geometry = geometry;
+
+                geometry.setMaterial(terrainMaterials[0]);
+                geometry.setLocalTranslation((x - GRID_SIZE / 2f), 0f, (z - GRID_SIZE / 2f));
+                geometry.setShadowMode(RenderQueue.ShadowMode.Off);
+
+                layerNode.attachChild(geometry);
+                cells[idx] = cell;
+            }
+        }
+    }
+
+    private void loadMapFromImage(BufferedImage image) {
+        this.mapData = MapImageLoader.load(image);
+
+        gridOriginX = 0;
+        gridOriginZ = 0;
+
+        visibleSize = Math.min(MAX_VISIBLE_SIZE, Math.min(mapData.width, mapData.height));
+        if (visibleSize < MIN_VISIBLE_SIZE) {
+            visibleSize = MIN_VISIBLE_SIZE;
+        }
+
+        clampOrigin();
+        positionCameraForVisibleSize();
+        refreshVisibleWindow();
+    }
+
+    private void clampOrigin() {
+        if (mapData == null) {
             return;
-        layerY = clamped;
-        System.out.println("Layer Y = " + layerY);
-        positionCameraForVisibleSize(); // keep camera height appropriate for the layer
-        rebuildLayerMesh();
+        }
+
+        if (gridOriginX < 0) {
+            gridOriginX = 0;
+        }
+        if (gridOriginZ < 0) {
+            gridOriginZ = 0;
+        }
+
+        int maxOriginX = Math.max(0, mapData.width - visibleSize);
+        int maxOriginZ = Math.max(0, mapData.height - visibleSize);
+
+        if (gridOriginX > maxOriginX) {
+            gridOriginX = maxOriginX;
+        }
+        if (gridOriginZ > maxOriginZ) {
+            gridOriginZ = maxOriginZ;
+        }
     }
 
     private void pan(int dx, int dz) {
+        if (mapData == null) {
+            return;
+        }
+
         gridOriginX += dx;
         gridOriginZ += dz;
-        clampGridOrigin();
+
+        clampOrigin();
         positionCameraForVisibleSize();
-        rebuildLayerMesh();
+        refreshVisibleWindow();
+    }
+
+    private void changeLayer(int delta) {
+        int newLayer = layerY + delta;
+        if (newLayer < 0) {
+            newLayer = 0;
+        }
+        if (newLayer > MapImageLoader.MAX_DEPTH - 1) {
+            newLayer = MapImageLoader.MAX_DEPTH - 1;
+        }
+
+        if (newLayer == layerY) {
+            return;
+        }
+
+        layerY = newLayer;
+        refreshVisibleWindow();
     }
 
     private void setVisibleSize(int newSize) {
-        int clamped = Math.max(MIN_SIZE, Math.min(MAX_SIZE, newSize));
-        if (clamped == visibleSize)
+        if (mapData == null) {
             return;
+        }
+
+        int clamped = Math.max(MIN_VISIBLE_SIZE, Math.min(MAX_VISIBLE_SIZE, newSize));
+        if (clamped == visibleSize) {
+            return;
+        }
+
         visibleSize = clamped;
+        clampOrigin();
         positionCameraForVisibleSize();
-        rebuildLayerMesh();
-        System.out.println("Visible size set to: " + visibleSize + "x" + visibleSize);
-    }
-
-    private void clampGridOrigin() {
-        if (gridOriginX < 0)
-            gridOriginX = 0;
-        if (gridOriginZ < 0)
-            gridOriginZ = 0;
-
-        if (gridOriginX + visibleSize > world.worldSizeX) {
-            gridOriginX = world.worldSizeX - visibleSize;
-        }
-        if (gridOriginZ + visibleSize > world.worldSizeZ) {
-            gridOriginZ = world.worldSizeZ - visibleSize;
-        }
-
-        if (gridOriginX < 0)
-            gridOriginX = 0;
-        if (gridOriginZ < 0)
-            gridOriginZ = 0;
+        refreshVisibleWindow();
     }
 
     private void positionCameraForVisibleSize() {
+        if (mapData == null) {
+            return;
+        }
+
         float centerX = gridOriginX + visibleSize * 0.5f;
         float centerZ = gridOriginZ + visibleSize * 0.5f;
-        cam.setLocation(new Vector3f(centerX, 280f, centerZ));
-        cam.lookAt(new Vector3f(centerX, 200f, centerZ), Vector3f.UNIT_Y);    }
 
-    private void rebuildLayerMesh() {
-        layerNode.detachAllChildren();
-
-        int minX = gridOriginX;
-        int minZ = gridOriginZ;
-
-        if (minX + visibleSize > world.worldSizeX) {
-            minX = world.worldSizeX - visibleSize;
-        }
-        if (minZ + visibleSize > world.worldSizeZ) {
-            minZ = world.worldSizeZ - visibleSize;
-        }
-
-        if (minX < 0) minX = 0;
-        if (minZ < 0) minZ = 0;
-
-        Geometry layer = TopDownTerrainMeshGenerator.buildTopDownTerrain(
-                world,
-                minX,
-                minZ,
-                visibleSize,
-                visibleSize,
-                assetManager
-        );
-
-        if (layer != null) {
-            layer.setShadowMode(RenderQueue.ShadowMode.CastAndReceive);
-            layerNode.attachChild(layer);
-        }
-}
-
-    @Override
-    public void simpleUpdate(float tpf) {
-        // nothing else per-frame; camera is controlled by pan/zoom keys and layer
-        // changes
+        cam.setLocation(new Vector3f(centerX, 80f, centerZ + 20f));
+        cam.lookAt(new Vector3f(centerX, 0f, centerZ), Vector3f.UNIT_Y);
     }
 
-    @Override
-    public void destroy() {
-        inputManager.removeListener(placeListener);
-        inputManager.removeListener(zoomListener);
-        inputManager.removeListener(panListener);
-        inputManager.removeListener(heatmapListener);
-        inputManager.removeListener(layerKeyListener);
-        inputManager.removeListener(wheelListener);
-        super.destroy();
+    private void refreshVisibleWindow() {
+        if (mapData == null) {
+            return;
+        }
+
+        for (int z = 0; z < GRID_SIZE; z++) {
+            for (int x = 0; x < GRID_SIZE; x++) {
+                TileCell cell = cells[z * GRID_SIZE + x];
+
+                int worldX = gridOriginX + x;
+                int worldZ = gridOriginZ + z;
+
+                boolean inView = worldX < mapData.width && worldZ < mapData.height && x < visibleSize
+                        && z < visibleSize;
+
+                if (!inView) {
+                    cell.geometry.setCullHint(Geometry.CullHint.Always);
+                    continue;
+                }
+
+                int terrainType = mapData.getTerrainType(worldX, worldZ, layerY);
+
+                System.out.printf("%d/%d/%d type: %d\n",worldX,worldZ,layerY,terrainType);
+                
+                cell.geometry.setMaterial(terrainMaterials[terrainType]);
+                cell.geometry.setLocalTranslation((x - GRID_SIZE / 2f), 0f, (z - GRID_SIZE / 2f));
+
+                if (terrainType == MapImageLoader.AIR) {
+                    cell.geometry.setCullHint(Geometry.CullHint.Always);
+                } else {
+                    cell.geometry.setCullHint(Geometry.CullHint.Inherit);
+                }
+            }
+        }
+    }
+
+    private static final class TileCell {
+        int x;
+        int z;
+        Geometry geometry;
     }
 }
