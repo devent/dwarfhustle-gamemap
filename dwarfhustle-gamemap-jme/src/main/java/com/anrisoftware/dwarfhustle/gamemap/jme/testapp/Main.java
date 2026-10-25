@@ -17,9 +17,16 @@
  */
 package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
 
+import static com.anrisoftware.dwarfhustle.gamemap.jme.testapp.MapImageLoader.AIR;
+import static com.anrisoftware.dwarfhustle.gamemap.jme.testapp.MapImageLoader.DIRT;
+import static com.anrisoftware.dwarfhustle.gamemap.jme.testapp.MapImageLoader.MAGMA;
+import static com.anrisoftware.dwarfhustle.gamemap.jme.testapp.MapImageLoader.SAND;
+import static com.anrisoftware.dwarfhustle.gamemap.jme.testapp.MapImageLoader.STONE;
+import static com.anrisoftware.dwarfhustle.gamemap.jme.testapp.MapImageLoader.VACUUM;
+import static com.anrisoftware.dwarfhustle.gamemap.jme.testapp.MapImageLoader.WATER;
+
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -43,32 +50,33 @@ import com.jme3.system.AppSettings;
 
 public class Main extends SimpleApplication {
 
-    public static final int MAX_MAP_SIZE = 512;
-    public static final int GRID_SIZE = 64;
-    public static final int MAX_VISIBLE_SIZE = 64;
-    public static final int MIN_VISIBLE_SIZE = 1;
+    private int gridSize;
+    private int tileSize;
+    private int columns;
 
-    private final TileCell[] cells = new TileCell[GRID_SIZE * GRID_SIZE];
-    private final Material[] terrainMaterials = new Material[6];
+    private TileCell[] cells;
+    private final Material[] terrainMaterials = new Material[7];
 
     private Node layerNode;
-
     private MapImageLoader.MapData mapData;
-
     private BufferedImage preloadedImage;
 
     private int gridOriginX;
     private int gridOriginZ;
-    private int visibleSize = MAX_VISIBLE_SIZE;
+    private int visibleSize;
 
     private int layerY = 0;
 
     public static void main(String[] args) throws IOException {
         Main app = new Main();
 
-        Path path = Path.of("/home/devent/Downloads/heightmaps_20261020_101759_1762m-64-64.png");
+        String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
+        Path path = Path.of(parent, "terrain-32-32-32-8.png");
+        path = Path.of(parent, "terrain-512-512-128-16.png");
+        int tileSize = 512;
+        int columns = 16;
         if (Files.exists(path)) {
-            app.setPreloadedImage(ImageIO.read(path.toFile()));
+            app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
         }
 
         app.start();
@@ -78,37 +86,38 @@ public class Main extends SimpleApplication {
         setShowSettings(false);
         AppSettings settings = new AppSettings(true);
         settings.setResizable(true);
-        settings.setWidth(1920);
-        settings.setHeight(1080);
+        // settings.setWidth(1920);
+        // settings.setHeight(1080);
+        settings.setWidth(1680);
+        settings.setHeight(1050);
         settings.setVSync(false);
         settings.setOpenCLSupport(false);
         setSettings(settings);
     }
 
-    public void setPreloadedImage(BufferedImage image) {
+    public void setPreloadedImage(BufferedImage image, int tileSize, int columns) {
         this.preloadedImage = image;
-    }
-
-    public void loadHeightmapFromStream(InputStream in) throws IOException {
-        BufferedImage image = ImageIO.read(in);
-        loadMapFromImage(image);
+        this.tileSize = tileSize;
+        this.columns = columns;
     }
 
     @Override
     public void simpleInitApp() {
+        if (preloadedImage == null) {
+            System.out.println("Need to set an image");
+            return;
+        }
+
         flyCam.setEnabled(false);
 
         layerNode = new Node("layerNode");
         rootNode.attachChild(layerNode);
 
         initTerrainMaterials();
+        loadMapFromImage(preloadedImage, tileSize, columns);
         createCellGrid();
-
-        if (preloadedImage != null) {
-            loadMapFromImage(preloadedImage);
-        }
-
         initInput();
+        clampOrigin();
         positionCameraForVisibleSize();
         refreshVisibleWindow();
     }
@@ -165,40 +174,44 @@ public class Main extends SimpleApplication {
     }
 
     private void initTerrainMaterials() {
-        terrainMaterials[0] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        terrainMaterials[0].setColor("Color", ColorRGBA.Black); // air
+        terrainMaterials[VACUUM] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[VACUUM].setColor("Color", ColorRGBA.Black);
 
-        terrainMaterials[1] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        terrainMaterials[1].setColor("Color", ColorRGBA.Blue); // water
+        terrainMaterials[AIR] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[AIR].setColor("Color", ColorRGBA.Cyan);
 
-        terrainMaterials[2] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        terrainMaterials[2].setColor("Color", ColorRGBA.Yellow); // sand
+        terrainMaterials[WATER] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[WATER].setColor("Color", ColorRGBA.Blue);
 
-        terrainMaterials[3] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        terrainMaterials[3].setColor("Color", new ColorRGBA(0.55f, 0.33f, 0.12f, 1f)); // dirt
+        terrainMaterials[SAND] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[SAND].setColor("Color", ColorRGBA.Yellow);
 
-        terrainMaterials[4] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        terrainMaterials[4].setColor("Color", ColorRGBA.Gray); // stone
+        terrainMaterials[DIRT] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[DIRT].setColor("Color", new ColorRGBA(0.55f, 0.33f, 0.12f, 1f));
 
-        terrainMaterials[5] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        terrainMaterials[5].setColor("Color", ColorRGBA.White); // fallback
+        terrainMaterials[STONE] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[STONE].setColor("Color", ColorRGBA.Gray);
+
+        terrainMaterials[MAGMA] = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        terrainMaterials[MAGMA].setColor("Color", ColorRGBA.Red);
     }
 
     private void createCellGrid() {
-        for (int z = 0; z < GRID_SIZE; z++) {
-            for (int x = 0; x < GRID_SIZE; x++) {
-                int idx = z * GRID_SIZE + x;
+        int size = Math.min(mapData.width, mapData.height);
+        this.cells = new TileCell[size * size];
+
+        for (int z = 0; z < size; z++) {
+            for (int x = 0; x < size; x++) {
+                int idx = z * size + x;
 
                 Box box = new Box(0.5f, 0.5f, 0.5f);
                 Geometry geometry = new Geometry("cell_" + x + "_" + z, box);
 
                 TileCell cell = new TileCell();
-                cell.x = x;
-                cell.z = z;
                 cell.geometry = geometry;
 
-                geometry.setMaterial(terrainMaterials[0]);
-                geometry.setLocalTranslation((x - GRID_SIZE / 2f), 0f, (z - GRID_SIZE / 2f));
+                geometry.setMaterial(terrainMaterials[VACUUM]);
+                geometry.setLocalTranslation((x - size / 2f), 0f, (z - size / 2f));
                 geometry.setShadowMode(RenderQueue.ShadowMode.Off);
 
                 layerNode.attachChild(geometry);
@@ -207,20 +220,14 @@ public class Main extends SimpleApplication {
         }
     }
 
-    private void loadMapFromImage(BufferedImage image) {
-        this.mapData = MapImageLoader.load(image);
+    private void loadMapFromImage(BufferedImage image, int tileSize, int columns) {
+        this.mapData = MapImageLoader.load(image, tileSize, columns);
 
-        gridOriginX = 0;
-        gridOriginZ = 0;
+        this.gridOriginX = 0;
+        this.gridOriginZ = 0;
 
-        visibleSize = Math.min(MAX_VISIBLE_SIZE, Math.min(mapData.width, mapData.height));
-        if (visibleSize < MIN_VISIBLE_SIZE) {
-            visibleSize = MIN_VISIBLE_SIZE;
-        }
-
-        clampOrigin();
-        positionCameraForVisibleSize();
-        refreshVisibleWindow();
+        this.gridSize = Math.min(mapData.width, mapData.height);
+        this.visibleSize = gridSize;
     }
 
     private void clampOrigin() {
@@ -260,12 +267,18 @@ public class Main extends SimpleApplication {
     }
 
     private void changeLayer(int delta) {
+        if (mapData == null) {
+            return;
+        }
+
         int newLayer = layerY + delta;
+        int maxLayer = mapData.depth - 1;
+
         if (newLayer < 0) {
             newLayer = 0;
         }
-        if (newLayer > MapImageLoader.MAX_DEPTH - 1) {
-            newLayer = MapImageLoader.MAX_DEPTH - 1;
+        if (newLayer > maxLayer) {
+            newLayer = maxLayer;
         }
 
         if (newLayer == layerY) {
@@ -281,7 +294,9 @@ public class Main extends SimpleApplication {
             return;
         }
 
-        int clamped = Math.max(MIN_VISIBLE_SIZE, Math.min(MAX_VISIBLE_SIZE, newSize));
+        int maxVisible = Math.max(1, Math.min(mapData.width, mapData.height));
+        int clamped = Math.max(1, Math.min(maxVisible, newSize));
+
         if (clamped == visibleSize) {
             return;
         }
@@ -293,13 +308,8 @@ public class Main extends SimpleApplication {
     }
 
     private void positionCameraForVisibleSize() {
-        if (mapData == null) {
-            return;
-        }
-
-        float centerX = gridOriginX + visibleSize * 0.5f;
-        float centerZ = gridOriginZ + visibleSize * 0.5f;
-
+        float centerX = mapData.width / 2f;
+        float centerZ = mapData.height / 2f;
         cam.setLocation(new Vector3f(centerX, 80f, centerZ + 20f));
         cam.lookAt(new Vector3f(centerX, 0f, centerZ), Vector3f.UNIT_Y);
     }
@@ -309,9 +319,9 @@ public class Main extends SimpleApplication {
             return;
         }
 
-        for (int z = 0; z < GRID_SIZE; z++) {
-            for (int x = 0; x < GRID_SIZE; x++) {
-                TileCell cell = cells[z * GRID_SIZE + x];
+        for (int z = 0; z < gridSize; z++) {
+            for (int x = 0; x < gridSize; x++) {
+                TileCell cell = cells[z * gridSize + x];
 
                 int worldX = gridOriginX + x;
                 int worldZ = gridOriginZ + z;
@@ -320,19 +330,19 @@ public class Main extends SimpleApplication {
                         && z < visibleSize;
 
                 if (!inView) {
-                    cell.geometry.setCullHint(Geometry.CullHint.Always);
+                    // cell.geometry.setCullHint(Geometry.CullHint.Always);
                     continue;
                 }
 
                 int terrainType = mapData.getTerrainType(worldX, worldZ, layerY);
 
-                System.out.printf("%d/%d/%d type: %d\n",worldX,worldZ,layerY,terrainType);
-                
+                //System.out.printf("%d/%d/%d type: %d\n", worldX, worldZ, layerY, terrainType);
+
                 cell.geometry.setMaterial(terrainMaterials[terrainType]);
-                cell.geometry.setLocalTranslation((x - GRID_SIZE / 2f), 0f, (z - GRID_SIZE / 2f));
+                cell.geometry.setLocalTranslation((x - gridSize / 2f), 0f, (z - gridSize / 2f));
 
                 if (terrainType == MapImageLoader.AIR) {
-                    cell.geometry.setCullHint(Geometry.CullHint.Always);
+                    // cell.geometry.setCullHint(Geometry.CullHint.Always);
                 } else {
                     cell.geometry.setCullHint(Geometry.CullHint.Inherit);
                 }

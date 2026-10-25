@@ -1,17 +1,23 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 
 public class MapImageLoader {
 
-    public static final int MAX_DEPTH = 512;
-    public static final int AIR = 0;
+    public static final int VACUUM = 0;
+    public static final int AIR = 1;
+    public static final int WATER = 2;
+    public static final int SAND = 3;
+    public static final int DIRT = 4;
+    public static final int STONE = 5;
+    public static final int MAGMA = 6;
 
     public static final class MapData {
         public final int width;
         public final int height;
         public final int depth;
-        public final byte[] terrain; // 0 = air, 1..5 = terrain type
+        public final byte[] terrain;
 
         public MapData(int width, int height, int depth) {
             this.width = width;
@@ -26,7 +32,7 @@ public class MapImageLoader {
 
         public int getTerrainType(int x, int y, int z) {
             if (x < 0 || x >= width || y < 0 || y >= height || z < 0 || z >= depth) {
-                return AIR;
+                return VACUUM;
             }
             return terrain[getIndex(x, y, z)] & 0xFF;
         }
@@ -39,58 +45,90 @@ public class MapImageLoader {
         }
     }
 
-    public static MapData load(BufferedImage image) {
+    public static MapData load(BufferedImage image, int tileSize, int columns) {
         if (image == null) {
             throw new IllegalArgumentException("Image is null");
         }
+        if (tileSize <= 0) {
+            throw new IllegalArgumentException("tileSize must be > 0");
+        }
+        if (columns <= 0) {
+            throw new IllegalArgumentException("columns must be > 0");
+        }
 
-        int width = Math.min(image.getWidth(), 512);
-        int height = Math.min(image.getHeight(), 512);
+        int imageWidth = image.getWidth();
+        int imageHeight = image.getHeight();
 
-        MapData map = new MapData(width, height, MAX_DEPTH);
+        if (imageWidth % tileSize != 0 || imageHeight % tileSize != 0) {
+            throw new IllegalArgumentException(
+                "Image dimensions must be multiples of tileSize: " + tileSize
+            );
+        }
 
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int argb = image.getRGB(x, y);
+        int rows = imageHeight / tileSize;
 
-                int alpha8 = (argb >>> 24) & 0xFF;
-                int red8 = (argb >>> 16) & 0xFF;
+        int width = tileSize;
+        int height = tileSize;
+        int depth = columns * rows;
 
-                int terrainType = clampRed(red8);
-                int filledLayers = alphaToDepth(alpha8);
+        MapData map = new MapData(width, height, depth);
 
-                for (int z = 0; z < filledLayers; z++) {
-                    map.setTerrainType(x, y, z, terrainType);
+        for (int i = 0; i < map.terrain.length; i++) {
+            map.terrain[i] = (byte) VACUUM;
+        }
+
+        int layer = 0;
+        for (int row = 0; row < rows; row++) {
+            for (int col = 0; col < columns; col++) {
+                int tileX0 = col * tileSize;
+                int tileY0 = row * tileSize;
+
+                for (int y = 0; y < tileSize; y++) {
+                    for (int x = 0; x < tileSize; x++) {
+                        int imgX = tileX0 + x;
+                        int imgY = tileY0 + y;
+
+                        int argb = image.getRGB(imgX, imgY);
+                        int terrainType = colorToTerrain(new Color(argb, true));
+
+                        map.setTerrainType(x, y, layer, terrainType);
+                    }
                 }
+
+                layer++;
             }
         }
 
         return map;
     }
 
-    private static int clampRed(int value) {
-        if (value < 1) {
+    private static int colorToTerrain(Color color) {
+        int r = color.getRed();
+        int g = color.getGreen();
+        int b = color.getBlue();
+
+        if (r == 0 && g == 0 && b == 0) {
+            return VACUUM;
+        }
+        if (r == 0 && g == 255 && b == 255) {
             return AIR;
         }
-        if (value > 5) {
-            return 5;
+        if (r == 0 && g == 0 && b == 255) {
+            return WATER;
         }
-        return value;
-    }
+        if (r == 255 && g == 255 && b == 0) {
+            return SAND;
+        }
+        if (r == 139 && g == 69 && b == 19) {
+            return DIRT;
+        }
+        if (r == 128 && g == 128 && b == 128) {
+            return STONE;
+        }
+        if (r == 255 && g == 0 && b == 0) {
+            return MAGMA;
+        }
 
-    private static int alphaToDepth(int alpha8) {
-        // alpha=0 -> top / shallow
-        // alpha=255 -> bottom / deep
-        // 512 max depth
-        float norm = (alpha8 & 0xFF) / 255f;
-        int depth = Math.round(norm * MAX_DEPTH);
-
-        if (depth < 0) {
-            return 0;
-        }
-        if (depth > MAX_DEPTH) {
-            return MAX_DEPTH;
-        }
-        return depth;
+        return VACUUM;
     }
 }
