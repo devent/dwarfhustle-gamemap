@@ -119,10 +119,16 @@ public class MapImageLoader {
         if (r == 255 && g == 255 && b == 0) {
             return SAND;
         }
-        if (r == 139 && g == 69 && b == 19) {
+        if (r == 127 && g == 0 && b == 0) {
             return DIRT;
         }
-        if (r == 128 && g == 128 && b == 128) {
+        if (r == 178 && g == 178 && b == 178) {
+            return STONE;
+        }
+        if (r == 127 && g == 127 && b == 127) {
+            return STONE;
+        }
+        if (r == 76 && g == 76 && b == 76) {
             return STONE;
         }
         if (r == 255 && g == 0 && b == 0) {

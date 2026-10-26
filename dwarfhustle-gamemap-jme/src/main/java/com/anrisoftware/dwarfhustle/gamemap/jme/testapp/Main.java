@@ -28,31 +28,35 @@ public class Main extends SimpleApplication {
     private TerrainGrid terrainGrid;
 
     private int layerY = 0;
-    private int gridOriginX;
-    private int gridOriginZ;
+    private int gridOriginX = 0;
+    private int gridOriginZ = 0;
 
     public static void main(String[] args) throws IOException {
         Main app = new Main();
-
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
-        Path path = Path.of(parent, "terrain-32-32-32-8.png");
-        path = Path.of(parent, "terrain-512-512-128-16.png");
-
-        int tileSize = 32;
-        int columns = 8;
-
-        tileSize = 512;
-        columns = 16;
-
-        if (Files.exists(path)) {
-            app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
-        }
+        load_terrain_32_32_32_8(parent,app);
+        //load_terrain_512_512_128_16(parent,app);
 
         app.start();
     }
 
+    private static void load_terrain_32_32_32_8(String parent, Main app) throws IOException {
+        Path path = Path.of(parent, "terrain-32-32-32-8.png");
+        int tileSize = 32;
+        int columns = 8;
+        app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
+    }
+
+    private static void load_terrain_512_512_128_16(String parent, Main app) throws IOException {
+        Path path = Path.of(parent, "terrain-512-512-128-16.png");
+        int tileSize = 512;
+        int columns = 16;
+        app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
+    }
+
     public Main() {
         setShowSettings(false);
+
         AppSettings settings = new AppSettings(true);
         settings.setResizable(true);
         settings.setWidth(1920);
@@ -138,18 +142,21 @@ public class Main extends SimpleApplication {
         gridOriginX = 0;
         gridOriginZ = 0;
 
-        refreshVisibleLayer();
+        refreshVisibleChunks();
         positionCameraForMap();
     }
 
-    private void refreshVisibleLayer() {
+    private void refreshVisibleChunks() {
         if (mapData == null || terrainGrid == null) {
             return;
         }
 
-        terrainGrid.rebuildLayer(layerY, mapData);
-        terrainGrid.getNode().setLocalTranslation(-(mapData.width / 2f) + gridOriginX, 0f,
-                -(mapData.height / 2f) + gridOriginZ);
+        int visibleWidth = Math.min(mapData.width, TerrainGrid.CHUNK_SIZE);
+        int visibleHeight = Math.min(mapData.height, TerrainGrid.CHUNK_SIZE);
+
+        System.out.printf("[rebuildVisibleChunks] %d/%d/%d w: %d h: %d\n", gridOriginX, gridOriginZ, layerY,
+                visibleWidth, visibleHeight);
+        terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, visibleWidth, visibleHeight);
     }
 
     private void changeLayer(int delta) {
@@ -172,19 +179,32 @@ public class Main extends SimpleApplication {
         }
 
         layerY = newLayer;
-        refreshVisibleLayer();
+        refreshVisibleChunks();
     }
 
     private void pan(int dx, int dz) {
-        if (terrainGrid == null) {
+        if (mapData == null || terrainGrid == null) {
             return;
         }
 
         gridOriginX += dx;
         gridOriginZ += dz;
 
-        terrainGrid.getNode().setLocalTranslation(-(mapData.width / 2f) + gridOriginX, 0f,
-                -(mapData.height / 2f) + gridOriginZ);
+        if (gridOriginX < 0) {
+            gridOriginX = 0;
+        }
+        if (gridOriginZ < 0) {
+            gridOriginZ = 0;
+        }
+
+        if (gridOriginX >= mapData.width) {
+            gridOriginX = mapData.width - 1;
+        }
+        if (gridOriginZ >= mapData.height) {
+            gridOriginZ = mapData.height - 1;
+        }
+
+        refreshVisibleChunks();
     }
 
     private void positionCameraForMap() {

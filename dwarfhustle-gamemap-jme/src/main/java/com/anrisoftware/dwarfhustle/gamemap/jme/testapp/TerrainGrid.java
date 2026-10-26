@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.jme3.asset.AssetManager;
-import com.jme3.material.MatParam;
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
 import com.jme3.scene.Geometry;
@@ -14,6 +13,8 @@ import com.jme3.scene.shape.Box;
 
 public class TerrainGrid {
 
+    public static final int CHUNK_SIZE = 32;
+
     private final Node root = new Node("terrainGrid");
     private final Box blockMesh = new Box(0.5f, 0.5f, 0.5f);
 
@@ -22,7 +23,7 @@ public class TerrainGrid {
     private final int depth;
 
     private final Map<Integer, Material> materials = new HashMap<>();
-    private final Map<Integer, InstancedNode> typeNodes = new HashMap<>();
+    private final Map<String, TerrainChunk> chunkCache = new HashMap<>();
 
     public TerrainGrid(AssetManager assetManager, int width, int height, int depth) {
         this.width = width;
@@ -54,43 +55,68 @@ public class TerrainGrid {
         return root;
     }
 
-    public void rebuildLayer(int layer, MapImageLoader.MapData map) {
+    public void rebuildVisibleChunks(int layer, MapImageLoader.MapData map, int startX, int startZ, int visibleWidth,
+            int visibleHeight) {
         root.detachAllChildren();
-        typeNodes.clear();
 
-        for (int z = 0; z < height; z++) {
-            for (int x = 0; x < width; x++) {
+        int endX = Math.min(startX + visibleWidth, width);
+        int endZ = Math.min(startZ + visibleHeight, height);
+
+        for (int chunkZ = startZ; chunkZ < endZ; chunkZ += CHUNK_SIZE) {
+            for (int chunkX = startX; chunkX < endX; chunkX += CHUNK_SIZE) {
+                String key = chunkX + ":" + chunkZ + ":" + layer;
+
+                TerrainChunk chunk = chunkCache.get(key);
+                if (chunk == null) {
+                    chunk = buildChunk(chunkX, chunkZ, layer, map);
+                    chunkCache.put(key, chunk);
+                }
+
+                root.attachChild(chunk.node);
+            }
+        }
+    }
+
+    private TerrainChunk buildChunk(int chunkX, int chunkZ, int layer, MapImageLoader.MapData map) {
+        TerrainChunk chunk = new TerrainChunk(chunkX, chunkZ, chunkX, chunkZ, CHUNK_SIZE);
+
+        Map<Integer, InstancedNode> perType = new HashMap<>();
+
+        int chunkEndX = Math.min(chunkX + CHUNK_SIZE, width);
+        int chunkEndZ = Math.min(chunkZ + CHUNK_SIZE, height);
+
+        for (int z = chunkZ; z < chunkEndZ; z++) {
+            for (int x = chunkX; x < chunkEndX; x++) {
                 int terrainType = map.getTerrainType(x, z, layer);
 
-                System.out.printf("%d/%d/%d type: %d\n", x, z, layer, terrainType);
-
                 if (terrainType == MapImageLoader.VACUUM || terrainType == MapImageLoader.AIR) {
-                    // continue;
+                    //continue;
                 }
 
                 Material mat = materials.get(terrainType);
                 if (mat == null) {
-                    System.err.println("Unknown terrain type: " + terrainType + " at layer " + layer);
                     continue;
                 }
 
-                InstancedNode instancedNode = typeNodes.get(terrainType);
-                if (instancedNode == null) {
-                    instancedNode = new InstancedNode("layer_" + layer + "_type_" + terrainType);
-                    instancedNode.setMaterial(mat);
-                    typeNodes.put(terrainType, instancedNode);
+                InstancedNode typeNode = perType.get(terrainType);
+                if (typeNode == null) {
+                    typeNode = new InstancedNode("type_" + terrainType + "_chunk_" + chunkX + "_" + chunkZ);
+                    typeNode.setMaterial(mat);
+                    perType.put(terrainType, typeNode);
                 }
 
                 Geometry block = new Geometry("block_" + x + "_" + z, blockMesh);
                 block.setMaterial(mat);
                 block.setLocalTranslation(x, 0f, z);
-                instancedNode.attachChild(block);
+                typeNode.attachChild(block);
             }
         }
 
-        for (InstancedNode node : typeNodes.values()) {
+        for (InstancedNode node : perType.values()) {
             node.instance();
-            root.attachChild(node);
+            chunk.node.attachChild(node);
         }
+
+        return chunk;
     }
 }
