@@ -31,11 +31,16 @@ public class Main extends SimpleApplication {
     private int gridOriginX = 0;
     private int gridOriginZ = 0;
 
+    private static final float BLOCK_SIDE_WORLD_UNITS = 1.0f; // 0.5 half-size * 2
+    private static final float TARGET_BLOCK_SIZE_PX = 48.0f;
+    private static final float SCREEN_HEIGHT_PX = 1080.0f;
+    private static final float FOV_Y_DEG = 45.0f;
+
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
         load_terrain_32_32_32_8(parent,app);
-        //load_terrain_512_512_128_16(parent,app);
+        //load_terrain_512_512_128_16(parent, app);
 
         app.start();
     }
@@ -208,14 +213,20 @@ public class Main extends SimpleApplication {
     }
 
     private void positionCameraForMap() {
-        if (mapData == null) {
-            return;
-        }
+        float cameraHeight = computeTopDownCameraHeight();
 
-        float centerX = mapData.width / 2f;
-        float centerZ = mapData.height / 2f;
+        cam.setFrustumPerspective(FOV_Y_DEG, 1920f / 1080f, 0.1f, 10000f);
+        cam.setLocation(new Vector3f(0f, cameraHeight, 0f));
+        cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
+    }
 
-        cam.setLocation(new Vector3f(centerX, 60f, centerZ + 25f));
-        cam.lookAt(new Vector3f(centerX, 0f, centerZ), Vector3f.UNIT_Y);
+    /**
+     * For a perspective camera: worldSizeOnScreenPx = imageHeightPx * (objectSize /
+     * (2 * distance * tan(fov/2))) Solve for distance so a 1-unit cube is exactly
+     * 48px tall.
+     */
+    private static float computeTopDownCameraHeight() {
+        double halfFov = Math.toRadians(FOV_Y_DEG / 2.0);
+        return (float) ((BLOCK_SIDE_WORLD_UNITS * SCREEN_HEIGHT_PX) / (2.0 * TARGET_BLOCK_SIZE_PX * Math.tan(halfFov)));
     }
 }
