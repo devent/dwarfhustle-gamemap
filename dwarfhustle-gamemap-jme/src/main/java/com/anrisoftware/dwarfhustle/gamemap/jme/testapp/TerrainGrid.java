@@ -55,8 +55,26 @@ public class TerrainGrid {
         return root;
     }
 
+    public void clear() {
+        chunkCache.clear();
+        root.detachAllChildren();
+    }
+
+    public void invalidateChunkAt(int x, int z, int layer) {
+        int chunkX = (x / CHUNK_SIZE) * CHUNK_SIZE;
+        int chunkZ = (z / CHUNK_SIZE) * CHUNK_SIZE;
+
+        String key = chunkX + ":" + chunkZ + ":" + layer;
+        TerrainChunk chunk = chunkCache.remove(key);
+        if (chunk != null) {
+            root.detachChild(chunk.node);
+        }
+    }
+
     public void rebuildVisibleChunks(int layer, MapImageLoader.MapData map, int startX, int startZ, int visibleWidth,
             int visibleHeight) {
+
+        // Always re-create the visible set from current data to avoid duplicates.
         root.detachAllChildren();
 
         int endX = Math.min(startX + visibleWidth, width);

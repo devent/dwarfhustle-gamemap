@@ -39,8 +39,8 @@ public class Main extends SimpleApplication {
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
-        load_terrain_32_32_32_8(parent,app);
-        //load_terrain_512_512_128_16(parent, app);
+        load_terrain_32_32_32_8(parent, app);
+        // load_terrain_512_512_128_16(parent, app);
 
         app.start();
     }
@@ -87,6 +87,24 @@ public class Main extends SimpleApplication {
 
         initInput();
         positionCameraForMap();
+    }
+
+    public void paintTerrain(int x, int z, int layer, int terrainType) {
+        if (mapData == null) {
+            return;
+        }
+
+        if (x < 0 || x >= mapData.width || z < 0 || z >= mapData.height || layer < 0 || layer >= mapData.depth) {
+            return;
+        }
+
+        mapData.setTerrainType(x, z, layer, terrainType);
+
+        if (terrainGrid != null) {
+            // Make the affected chunk stale, then rebuild the current view.
+            terrainGrid.invalidateChunkAt(x, z, layer);
+            refreshVisibleChunks();
+        }
     }
 
     private void initInput() {
