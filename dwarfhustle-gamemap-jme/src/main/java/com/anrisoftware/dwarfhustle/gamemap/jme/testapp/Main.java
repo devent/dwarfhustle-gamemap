@@ -35,11 +35,13 @@ public class Main extends SimpleApplication {
     private static final float TARGET_BLOCK_SIZE_PX = 48.0f;
     private static final float SCREEN_HEIGHT_PX = 1080.0f;
     private static final float FOV_Y_DEG = 45.0f;
+    private static final int BORDER_BLOCKS = 1;
 
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
-        load_terrain_32_32_32_8(parent, app);
+        //load_terrain_32_32_32_8(parent, app);
+        load_terrain_128_128_128_8(parent, app);
         // load_terrain_512_512_128_16(parent, app);
 
         app.start();
@@ -48,6 +50,13 @@ public class Main extends SimpleApplication {
     private static void load_terrain_32_32_32_8(String parent, Main app) throws IOException {
         Path path = Path.of(parent, "terrain-32-32-32-8.png");
         int tileSize = 32;
+        int columns = 8;
+        app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
+    }
+
+    private static void load_terrain_128_128_128_8(String parent, Main app) throws IOException {
+        Path path = Path.of(parent, "terrain-128-128-128-8.png");
+        int tileSize = 128;
         int columns = 8;
         app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
     }
@@ -169,17 +178,57 @@ public class Main extends SimpleApplication {
         positionCameraForMap();
     }
 
+    private int computeVisibleBlocksX() {
+        float cameraHeight = computeTopDownCameraHeight();
+        float halfFov = (float) Math.toRadians(FOV_Y_DEG / 2f);
+        float visibleWorldWidth = 2f * cameraHeight * (float) Math.tan(halfFov)
+                * ((float) cam.getWidth() / cam.getHeight());
+
+        // add 1 block border left + right
+        return Math.max(1, (int) Math.ceil(visibleWorldWidth) + (BORDER_BLOCKS * 2));
+    }
+
+    private int computeVisibleBlocksZ() {
+        float cameraHeight = computeTopDownCameraHeight();
+        float halfFov = (float) Math.toRadians(FOV_Y_DEG / 2f);
+        float visibleWorldHeight = 2f * cameraHeight * (float) Math.tan(halfFov);
+
+        // add 1 block border top + bottom
+        return Math.max(1, (int) Math.ceil(visibleWorldHeight) + (BORDER_BLOCKS * 2));
+    }
+
     private void refreshVisibleChunks() {
         if (mapData == null || terrainGrid == null) {
             return;
         }
 
-        int visibleWidth = Math.min(mapData.width, TerrainGrid.CHUNK_SIZE);
-        int visibleHeight = Math.min(mapData.height, TerrainGrid.CHUNK_SIZE);
+        int visibleWidth = Math.min(mapData.width, computeVisibleBlocksX());
+        int visibleHeight = Math.min(mapData.height, computeVisibleBlocksZ());
+
+        // keep the visible region centered around the camera target
+        int centerX = Math.max(0, (mapData.width - visibleWidth) / 2);
+        int centerZ = Math.max(0, (mapData.height - visibleHeight) / 2);
+
+        // add the border around the visible region
+        int startX = Math.max(0, centerX - BORDER_BLOCKS);
+        int startZ = Math.max(0, centerZ - BORDER_BLOCKS);
+
+        int endX = Math.min(mapData.width, startX + visibleWidth + (BORDER_BLOCKS * 2));
+        int endZ = Math.min(mapData.height, startZ + visibleHeight + (BORDER_BLOCKS * 2));
+
+        // push the camera target to the map center if you want it locked to the terrain
+        // center
+        int viewStartX = Math.max(0, Math.min(startX, mapData.width - 1));
+        int viewStartZ = Math.max(0, Math.min(startZ, mapData.height - 1));
+
+        gridOriginX = viewStartX;
+        gridOriginZ = viewStartZ;
 
         System.out.printf("[rebuildVisibleChunks] %d/%d/%d w: %d h: %d\n", gridOriginX, gridOriginZ, layerY,
                 visibleWidth, visibleHeight);
-        terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, visibleWidth, visibleHeight);
+
+        terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, endX - gridOriginX,
+                endZ - gridOriginZ);
     }
 
     private void changeLayer(int delta) {
