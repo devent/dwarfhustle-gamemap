@@ -40,7 +40,7 @@ public class Main extends SimpleApplication {
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
-        //load_terrain_32_32_32_8(parent, app);
+        // load_terrain_32_32_32_8(parent, app);
         load_terrain_128_128_128_8(parent, app);
         // load_terrain_512_512_128_16(parent, app);
 
@@ -89,31 +89,27 @@ public class Main extends SimpleApplication {
     @Override
     public void simpleInitApp() {
         flyCam.setEnabled(false);
-
-        if (preloadedImage != null) {
-            loadMapFromImage(preloadedImage, tileSize, columns);
-        }
-
+        loadMapFromImage(preloadedImage, tileSize, columns);
+        centerMapOnStart();
+        refreshVisibleChunks();
         initInput();
         positionCameraForMap();
     }
 
     public void paintTerrain(int x, int z, int layer, int terrainType) {
-        if (mapData == null) {
-            return;
-        }
-
         if (x < 0 || x >= mapData.width || z < 0 || z >= mapData.height || layer < 0 || layer >= mapData.depth) {
             return;
         }
 
         mapData.setTerrainType(x, z, layer, terrainType);
+        int visibleWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int visibleHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
 
-        if (terrainGrid != null) {
-            // Make the affected chunk stale, then rebuild the current view.
-            terrainGrid.invalidateChunkAt(x, z, layer);
-            refreshVisibleChunks();
-        }
+        int chunkWidth = visibleWidth + (BORDER_BLOCKS * 2);
+        int chunkHeight = visibleHeight + (BORDER_BLOCKS * 2);
+
+        terrainGrid.invalidateChunkAt(x, z, layer, chunkWidth, chunkHeight);
+        refreshVisibleChunks();
     }
 
     private void initInput() {
@@ -202,40 +198,22 @@ public class Main extends SimpleApplication {
             return;
         }
 
-        int visibleWidth = Math.min(mapData.width, computeVisibleBlocksX());
-        int visibleHeight = Math.min(mapData.height, computeVisibleBlocksZ());
+        int viewportWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int viewportHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
 
-        // keep the visible region centered around the camera target
-        int centerX = Math.max(0, (mapData.width - visibleWidth) / 2);
-        int centerZ = Math.max(0, (mapData.height - visibleHeight) / 2);
+        int visibleWidth = Math.min(mapData.width, viewportWidth + (BORDER_BLOCKS * 2));
+        int visibleHeight = Math.min(mapData.height, viewportHeight + (BORDER_BLOCKS * 2));
 
-        // add the border around the visible region
-        int startX = Math.max(0, centerX - BORDER_BLOCKS);
-        int startZ = Math.max(0, centerZ - BORDER_BLOCKS);
+        gridOriginX = Math.max(0, Math.min(gridOriginX, mapData.width - visibleWidth));
+        gridOriginZ = Math.max(0, Math.min(gridOriginZ, mapData.height - visibleHeight));
 
-        int endX = Math.min(mapData.width, startX + visibleWidth + (BORDER_BLOCKS * 2));
-        int endZ = Math.min(mapData.height, startZ + visibleHeight + (BORDER_BLOCKS * 2));
+        System.out.printf("[rebuildVisibleChunks] origin=(%d,%d) visible=(%d,%d) viewport=(%d,%d) layer=%d%n",
+                gridOriginX, gridOriginZ, visibleWidth, visibleHeight, viewportWidth, viewportHeight, layerY);
 
-        // push the camera target to the map center if you want it locked to the terrain
-        // center
-        int viewStartX = Math.max(0, Math.min(startX, mapData.width - 1));
-        int viewStartZ = Math.max(0, Math.min(startZ, mapData.height - 1));
-
-        gridOriginX = viewStartX;
-        gridOriginZ = viewStartZ;
-
-        System.out.printf("[rebuildVisibleChunks] %d/%d/%d w: %d h: %d\n", gridOriginX, gridOriginZ, layerY,
-                visibleWidth, visibleHeight);
-
-        terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, endX - gridOriginX,
-                endZ - gridOriginZ);
+        terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, visibleWidth, visibleHeight);
     }
 
     private void changeLayer(int delta) {
-        if (mapData == null) {
-            return;
-        }
-
         int newLayer = layerY + delta;
         int maxLayer = mapData.depth - 1;
 
@@ -255,28 +233,34 @@ public class Main extends SimpleApplication {
     }
 
     private void pan(int dx, int dz) {
-        if (mapData == null || terrainGrid == null) {
-            return;
-        }
+        int viewportWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int viewportHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
+
+        int visibleWidth = Math.min(mapData.width, viewportWidth + (BORDER_BLOCKS * 2));
+        int visibleHeight = Math.min(mapData.height, viewportHeight + (BORDER_BLOCKS * 2));
 
         gridOriginX += dx;
         gridOriginZ += dz;
 
-        if (gridOriginX < 0) {
-            gridOriginX = 0;
-        }
-        if (gridOriginZ < 0) {
-            gridOriginZ = 0;
-        }
-
-        if (gridOriginX >= mapData.width) {
-            gridOriginX = mapData.width - 1;
-        }
-        if (gridOriginZ >= mapData.height) {
-            gridOriginZ = mapData.height - 1;
-        }
+        gridOriginX = Math.max(0, Math.min(gridOriginX, mapData.width - visibleWidth));
+        gridOriginZ = Math.max(0, Math.min(gridOriginZ, mapData.height - visibleHeight));
 
         refreshVisibleChunks();
+    }
+
+    private void centerMapOnStart() {
+        if (mapData == null) {
+            return;
+        }
+
+        int viewportWidth = Math.max(1, computeVisibleBlocksX());
+        int viewportHeight = Math.max(1, computeVisibleBlocksZ());
+
+        int visibleWidth = Math.min(mapData.width, viewportWidth + (BORDER_BLOCKS * 2));
+        int visibleHeight = Math.min(mapData.height, viewportHeight + (BORDER_BLOCKS * 2));
+
+        gridOriginX = Math.max(0, (mapData.width - visibleWidth) / 2);
+        gridOriginZ = Math.max(0, (mapData.height - visibleHeight) / 2);
     }
 
     private void positionCameraForMap() {

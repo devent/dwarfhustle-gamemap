@@ -31,7 +31,6 @@ public class TerrainGrid {
         this.depth = depth;
 
         initMaterials(assetManager);
-        root.setLocalTranslation(-(width / 2f), 0f, -(height / 2f));
     }
 
     private void initMaterials(AssetManager assetManager) {
@@ -60,11 +59,12 @@ public class TerrainGrid {
         root.detachAllChildren();
     }
 
-    public void invalidateChunkAt(int x, int z, int layer) {
-        int chunkX = (x / CHUNK_SIZE) * CHUNK_SIZE;
-        int chunkZ = (z / CHUNK_SIZE) * CHUNK_SIZE;
+    public void invalidateChunkAt(int x, int z, int layer, int chunkWidth, int chunkHeight) {
+        int chunkX = (x / chunkWidth) * chunkWidth;
+        int chunkZ = (z / chunkHeight) * chunkHeight;
 
-        String key = chunkX + ":" + chunkZ + ":" + layer;
+        String key = chunkX + ":" + chunkZ + ":" + layer + ":" + chunkWidth + ":" + chunkHeight;
+
         TerrainChunk chunk = chunkCache.remove(key);
         if (chunk != null) {
             root.detachChild(chunk.node);
@@ -73,35 +73,36 @@ public class TerrainGrid {
 
     public void rebuildVisibleChunks(int layer, MapImageLoader.MapData map, int startX, int startZ, int visibleWidth,
             int visibleHeight) {
-
-        // Always re-create the visible set from current data to avoid duplicates.
         root.detachAllChildren();
 
         int endX = Math.min(startX + visibleWidth, width);
         int endZ = Math.min(startZ + visibleHeight, height);
 
-        for (int chunkZ = startZ; chunkZ < endZ; chunkZ += CHUNK_SIZE) {
-            for (int chunkX = startX; chunkX < endX; chunkX += CHUNK_SIZE) {
-                String key = chunkX + ":" + chunkZ + ":" + layer;
+        // center the visible window in local scene space
+        root.setLocalTranslation(-(visibleWidth / 2f), 0f, -(visibleHeight / 2f));
 
+        for (int cz = startZ; cz < endZ; cz += visibleHeight) {
+            for (int cx = startX; cx < endX; cx += visibleWidth) {
+                String key = cx + ":" + cz + ":" + layer + ":" + visibleWidth + ":" + visibleHeight;
                 TerrainChunk chunk = chunkCache.get(key);
                 if (chunk == null) {
-                    chunk = buildChunk(chunkX, chunkZ, layer, map);
+                    chunk = buildChunk(cx, cz, layer, map, visibleWidth, visibleHeight);
                     chunkCache.put(key, chunk);
                 }
-
                 root.attachChild(chunk.node);
             }
         }
     }
 
-    private TerrainChunk buildChunk(int chunkX, int chunkZ, int layer, MapImageLoader.MapData map) {
-        TerrainChunk chunk = new TerrainChunk(chunkX, chunkZ, chunkX, chunkZ, CHUNK_SIZE);
+    private TerrainChunk buildChunk(int chunkX, int chunkZ, int layer, MapImageLoader.MapData map, int chunkWidth,
+            int chunkHeight) {
+
+        TerrainChunk chunk = new TerrainChunk(chunkX, chunkZ, chunkX, chunkZ, chunkWidth, chunkHeight);
 
         Map<Integer, InstancedNode> perType = new HashMap<>();
 
-        int chunkEndX = Math.min(chunkX + CHUNK_SIZE, width);
-        int chunkEndZ = Math.min(chunkZ + CHUNK_SIZE, height);
+        int chunkEndX = Math.min(chunkX + chunkWidth, map.width);
+        int chunkEndZ = Math.min(chunkZ + chunkHeight, map.height);
 
         for (int z = chunkZ; z < chunkEndZ; z++) {
             for (int x = chunkX; x < chunkEndX; x++) {
@@ -118,14 +119,15 @@ public class TerrainGrid {
 
                 InstancedNode typeNode = perType.get(terrainType);
                 if (typeNode == null) {
-                    typeNode = new InstancedNode("type_" + terrainType + "_chunk_" + chunkX + "_" + chunkZ);
+                    String name = "type_" + terrainType + "_chunk_" + chunkX + "_" + chunkZ;
+                    typeNode = new InstancedNode(name);
                     typeNode.setMaterial(mat);
                     perType.put(terrainType, typeNode);
                 }
 
                 Geometry block = new Geometry("block_" + x + "_" + z, blockMesh);
                 block.setMaterial(mat);
-                block.setLocalTranslation(x, 0f, z);
+                block.setLocalTranslation(x - chunkX, 0f, z - chunkZ);
                 typeNode.attachChild(block);
             }
         }
