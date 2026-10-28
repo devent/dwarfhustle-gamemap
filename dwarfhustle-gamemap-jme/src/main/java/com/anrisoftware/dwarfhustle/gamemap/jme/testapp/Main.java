@@ -2,7 +2,6 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import javax.imageio.ImageIO;
@@ -16,6 +15,7 @@ import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseAxisTrigger;
 import com.jme3.math.Vector3f;
 import com.jme3.system.AppSettings;
+import com.jme3.math.Vector2f;
 
 public class Main extends SimpleApplication {
 
@@ -32,10 +32,18 @@ public class Main extends SimpleApplication {
     private int gridOriginZ = 0;
 
     private static final float BLOCK_SIDE_WORLD_UNITS = 1.0f; // 0.5 half-size * 2
-    private static final float TARGET_BLOCK_SIZE_PX = 48.0f;
+    private static final float DEFAULT_BLOCK_SIZE_PX = 48.0f;
+    private static final float MIN_BLOCK_SIZE_PX = 16.0f;
+    private static final float MAX_BLOCK_SIZE_PX = 256.0f;
+    private static final float ZOOM_STEP = 1.25f;
+
     private static final float SCREEN_HEIGHT_PX = 1080.0f;
     private static final float FOV_Y_DEG = 45.0f;
     private static final int BORDER_BLOCKS = 1;
+
+    private float blockSizePx = DEFAULT_BLOCK_SIZE_PX;
+
+    private boolean shiftPressed = false;
 
     public static void main(String[] args) throws IOException {
         Main app = new Main();
@@ -117,10 +125,21 @@ public class Main extends SimpleApplication {
         inputManager.addMapping("PanRight", new KeyTrigger(KeyInput.KEY_RIGHT));
         inputManager.addMapping("PanUp", new KeyTrigger(KeyInput.KEY_UP));
         inputManager.addMapping("PanDown", new KeyTrigger(KeyInput.KEY_DOWN));
+        inputManager.addMapping("ZoomIn", new KeyTrigger(KeyInput.KEY_PGUP));
+        inputManager.addMapping("ZoomOut", new KeyTrigger(KeyInput.KEY_PGDN));
+
+        inputManager.addMapping("ShiftLeft", new KeyTrigger(KeyInput.KEY_LSHIFT));
+        inputManager.addMapping("ShiftRight", new KeyTrigger(KeyInput.KEY_RSHIFT));
+
         inputManager.addMapping("WheelUp", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, false));
         inputManager.addMapping("WheelDown", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, true));
 
         ActionListener listener = (name, pressed, tpf) -> {
+            if ("ShiftLeft".equals(name) || "ShiftRight".equals(name)) {
+                shiftPressed = pressed;
+                return;
+            }
+
             if (!pressed) {
                 return;
             }
@@ -138,20 +157,35 @@ public class Main extends SimpleApplication {
             case "PanDown":
                 pan(0, 1);
                 break;
+            case "ZoomIn":
+                zoomCamera(+1);
+                break;
+            case "ZoomOut":
+                zoomCamera(-1);
+                break;
             default:
                 break;
             }
         };
 
-        inputManager.addListener(listener, "PanLeft", "PanRight", "PanUp", "PanDown");
+        inputManager.addListener(listener, "PanLeft", "PanRight", "PanUp", "PanDown", "ZoomIn", "ZoomOut", "ShiftLeft",
+                "ShiftRight");
 
         inputManager.addListener(new AnalogListener() {
             @Override
             public void onAnalog(String name, float value, float tpf) {
                 if ("WheelUp".equals(name)) {
-                    changeLayer(1);
+                    if (shiftPressed) {
+                        zoomCamera(+1);
+                    } else {
+                        changeLayer(1);
+                    }
                 } else if ("WheelDown".equals(name)) {
-                    changeLayer(-1);
+                    if (shiftPressed) {
+                        zoomCamera(-1);
+                    } else {
+                        changeLayer(-1);
+                    }
                 }
             }
         }, "WheelUp", "WheelDown");
@@ -174,22 +208,75 @@ public class Main extends SimpleApplication {
         positionCameraForMap();
     }
 
-    private int computeVisibleBlocksX() {
-        float cameraHeight = computeTopDownCameraHeight();
-        float halfFov = (float) Math.toRadians(FOV_Y_DEG / 2f);
-        float visibleWorldWidth = 2f * cameraHeight * (float) Math.tan(halfFov)
-                * ((float) cam.getWidth() / cam.getHeight());
+    private void zoomCamera(int direction) {
+        Vector2f cursor = inputManager.getCursorPosition();
+        float mouseScreenX = cursor.x;
+        float mouseScreenY = cursor.y;
 
-        // add 1 block border left + right
+        int prevVisibleWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int prevVisibleHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
+
+        int hoveredCellX = screenToMapCellX(mouseScreenX, prevVisibleWidth, gridOriginX);
+        int hoveredCellZ = screenToMapCellZ(mouseScreenY, prevVisibleHeight, gridOriginZ);
+
+        System.out.printf("[zoomCamera] block: %d/%d\n",hoveredCellX,hoveredCellZ);
+        
+        float nextZoom = blockSizePx;
+        if (direction > 0) {
+            nextZoom *= ZOOM_STEP;
+        } else {
+            nextZoom /= ZOOM_STEP;
+        }
+        blockSizePx = clamp(nextZoom, MIN_BLOCK_SIZE_PX, MAX_BLOCK_SIZE_PX);
+
+        positionCameraForMap();
+        refreshVisibleChunks();
+
+        int newVisibleWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int newVisibleHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
+
+        int targetOriginX = hoveredCellX - (newVisibleWidth / 2);
+        int targetOriginZ = hoveredCellZ - (newVisibleHeight / 2);
+
+        gridOriginX = clamp(targetOriginX, 0, Math.max(0, mapData.width - newVisibleWidth));
+        gridOriginZ = clamp(targetOriginZ, 0, Math.max(0, mapData.height - newVisibleHeight));
+
+        refreshVisibleChunks();
+    }
+
+    private int screenToMapCellX(float mouseScreenX, int visibleWidth, int originX) {
+        float viewportWidth = Math.max(1f, cam.getWidth());
+        float ratioX = clamp(mouseScreenX / viewportWidth, 0f, 1f);
+        return Math.max(0, Math.min(mapData.width - 1, originX + Math.round(ratioX * visibleWidth)));
+    }
+
+    private int screenToMapCellZ(float mouseScreenY, int visibleHeight, int originZ) {
+        float viewportHeight = Math.max(1f, cam.getHeight());
+        float ratioY = clamp(mouseScreenY / viewportHeight, 0f, 1f);
+        return Math.max(0, Math.min(mapData.height - 1, originZ + Math.round(ratioY * visibleHeight)));
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private float getBlockSizePx() {
+        return blockSizePx;
+    }
+
+    private int computeVisibleBlocksX() {
+        float viewWidthPx = cam.getWidth() > 0 ? cam.getWidth() : 1920f;
+        float visibleWorldWidth = viewWidthPx / getBlockSizePx();
         return Math.max(1, (int) Math.ceil(visibleWorldWidth) + (BORDER_BLOCKS * 2));
     }
 
     private int computeVisibleBlocksZ() {
-        float cameraHeight = computeTopDownCameraHeight();
-        float halfFov = (float) Math.toRadians(FOV_Y_DEG / 2f);
-        float visibleWorldHeight = 2f * cameraHeight * (float) Math.tan(halfFov);
-
-        // add 1 block border top + bottom
+        float viewHeightPx = cam.getHeight() > 0 ? cam.getHeight() : 1080f;
+        float visibleWorldHeight = viewHeightPx / getBlockSizePx();
         return Math.max(1, (int) Math.ceil(visibleWorldHeight) + (BORDER_BLOCKS * 2));
     }
 
@@ -207,8 +294,9 @@ public class Main extends SimpleApplication {
         gridOriginX = Math.max(0, Math.min(gridOriginX, mapData.width - visibleWidth));
         gridOriginZ = Math.max(0, Math.min(gridOriginZ, mapData.height - visibleHeight));
 
-        System.out.printf("[rebuildVisibleChunks] origin=(%d,%d) visible=(%d,%d) viewport=(%d,%d) layer=%d%n",
-                gridOriginX, gridOriginZ, visibleWidth, visibleHeight, viewportWidth, viewportHeight, layerY);
+        System.out.printf("[rebuildVisibleChunks] o=(%d,%d) v=(%d,%d) viewport=(%d,%d) blockSizePx=%.1f layer=%d%n",
+                gridOriginX, gridOriginZ, visibleWidth, visibleHeight, viewportWidth, viewportHeight, blockSizePx,
+                layerY);
 
         terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, visibleWidth, visibleHeight);
     }
@@ -272,12 +360,12 @@ public class Main extends SimpleApplication {
     }
 
     /**
-     * For a perspective camera: worldSizeOnScreenPx = imageHeightPx * (objectSize /
-     * (2 * distance * tan(fov/2))) Solve for distance so a 1-unit cube is exactly
-     * 48px tall.
+     * The camera height is derived from the current target on-screen block size.
+     * Smaller block sizes require the camera to move farther away. Larger block
+     * sizes bring the camera closer.
      */
-    private static float computeTopDownCameraHeight() {
+    private float computeTopDownCameraHeight() {
         double halfFov = Math.toRadians(FOV_Y_DEG / 2.0);
-        return (float) ((BLOCK_SIDE_WORLD_UNITS * SCREEN_HEIGHT_PX) / (2.0 * TARGET_BLOCK_SIZE_PX * Math.tan(halfFov)));
+        return (float) ((BLOCK_SIDE_WORLD_UNITS * SCREEN_HEIGHT_PX) / (2.0 * getBlockSizePx() * Math.tan(halfFov)));
     }
 }
