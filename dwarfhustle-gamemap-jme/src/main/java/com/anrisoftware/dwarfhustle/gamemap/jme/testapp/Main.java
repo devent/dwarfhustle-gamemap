@@ -9,13 +9,20 @@ import javax.imageio.ImageIO;
 import com.jme3.app.SimpleApplication;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
+import com.jme3.input.RawInputListener;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.AnalogListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.input.controls.MouseAxisTrigger;
+import com.jme3.input.event.JoyAxisEvent;
+import com.jme3.input.event.JoyButtonEvent;
+import com.jme3.input.event.KeyInputEvent;
+import com.jme3.input.event.MouseButtonEvent;
+import com.jme3.input.event.MouseMotionEvent;
+import com.jme3.input.event.TouchEvent;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.system.AppSettings;
-import com.jme3.math.Vector2f;
 
 public class Main extends SimpleApplication {
 
@@ -35,7 +42,7 @@ public class Main extends SimpleApplication {
     private static final float DEFAULT_BLOCK_SIZE_PX = 48.0f;
     private static final float MIN_BLOCK_SIZE_PX = 16.0f;
     private static final float MAX_BLOCK_SIZE_PX = 256.0f;
-    private static final float ZOOM_STEP = 1.25f;
+    private static final float ZOOM_STEP = 1.08f;
 
     private static final float SCREEN_HEIGHT_PX = 1080.0f;
     private static final float FOV_Y_DEG = 45.0f;
@@ -44,6 +51,13 @@ public class Main extends SimpleApplication {
     private float blockSizePx = DEFAULT_BLOCK_SIZE_PX;
 
     private boolean shiftPressed = false;
+
+    private boolean middleMousePressed = false;
+    private static final float MIDDLE_MOUSE_DRAG_SENSITIVITY = 4.0f;
+
+    private float dragAccumX = 0f;
+    private float dragAccumZ = 0f;
+
 
     public static void main(String[] args) throws IOException {
         Main app = new Main();
@@ -128,14 +142,14 @@ public class Main extends SimpleApplication {
         inputManager.addMapping("ZoomIn", new KeyTrigger(KeyInput.KEY_PGUP));
         inputManager.addMapping("ZoomOut", new KeyTrigger(KeyInput.KEY_PGDN));
 
-        inputManager.addMapping("ShiftLeft", new KeyTrigger(KeyInput.KEY_LSHIFT));
-        inputManager.addMapping("ShiftRight", new KeyTrigger(KeyInput.KEY_RSHIFT));
+        inputManager.addMapping("ShiftZoomLeft", new KeyTrigger(KeyInput.KEY_LSHIFT));
+        inputManager.addMapping("ShiftZoomRight", new KeyTrigger(KeyInput.KEY_RSHIFT));
 
         inputManager.addMapping("WheelUp", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, false));
         inputManager.addMapping("WheelDown", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, true));
 
         ActionListener listener = (name, pressed, tpf) -> {
-            if ("ShiftLeft".equals(name) || "ShiftRight".equals(name)) {
+            if ("ShiftZoomLeft".equals(name) || "ShiftZoomRight".equals(name)) {
                 shiftPressed = pressed;
                 return;
             }
@@ -168,8 +182,8 @@ public class Main extends SimpleApplication {
             }
         };
 
-        inputManager.addListener(listener, "PanLeft", "PanRight", "PanUp", "PanDown", "ZoomIn", "ZoomOut", "ShiftLeft",
-                "ShiftRight");
+        inputManager.addListener(listener, "PanLeft", "PanRight", "PanUp", "PanDown", "ZoomIn", "ZoomOut",
+                "ShiftZoomLeft", "ShiftZoomRight");
 
         inputManager.addListener(new AnalogListener() {
             @Override
@@ -189,6 +203,68 @@ public class Main extends SimpleApplication {
                 }
             }
         }, "WheelUp", "WheelDown");
+
+        inputManager.addRawInputListener(new RawInputListener() {
+            @Override
+            public void beginInput() {
+            }
+
+            @Override
+            public void endInput() {
+            }
+
+            @Override
+            public void onJoyAxisEvent(JoyAxisEvent evt) {
+            }
+
+            @Override
+            public void onJoyButtonEvent(JoyButtonEvent evt) {
+            }
+
+            @Override
+            public void onMouseMotionEvent(MouseMotionEvent evt) {
+                if (!middleMousePressed) {
+                    return;
+                }
+
+                float dx = evt.getDX() / MIDDLE_MOUSE_DRAG_SENSITIVITY;
+                float dy = evt.getDY() / MIDDLE_MOUSE_DRAG_SENSITIVITY;
+
+                // Accumulate continuous drag
+                dragAccumX += dx;
+                dragAccumZ += dy;
+
+                int panX = Math.round(dragAccumX);
+                int panZ = Math.round(dragAccumZ);
+
+                if (panX != 0 || panZ != 0) {
+                    // Dragging the mouse right should move the map right; invert for natural feel
+                    pan(panX, -panZ);
+
+                    dragAccumX -= panX;
+                    dragAccumZ -= panZ;
+                }
+            }
+
+            @Override
+            public void onMouseButtonEvent(MouseButtonEvent evt) {
+                if (evt.getButtonIndex() == MouseInput.BUTTON_MIDDLE) {
+                    middleMousePressed = evt.isPressed();
+                    if (middleMousePressed) {
+                        dragAccumX = 0f;
+                        dragAccumZ = 0f;
+                    }
+                }
+            }
+
+            @Override
+            public void onKeyEvent(KeyInputEvent evt) {
+            }
+
+            @Override
+            public void onTouchEvent(TouchEvent evt) {
+            }
+        });
     }
 
     private void loadMapFromImage(BufferedImage image, int tileSize, int columns) {
@@ -208,7 +284,7 @@ public class Main extends SimpleApplication {
         positionCameraForMap();
     }
 
-    private void zoomCamera(int direction) {
+    private void zoomCamera1(int direction) {
         Vector2f cursor = inputManager.getCursorPosition();
         float mouseScreenX = cursor.x;
         float mouseScreenY = cursor.y;
@@ -219,8 +295,52 @@ public class Main extends SimpleApplication {
         int hoveredCellX = screenToMapCellX(mouseScreenX, prevVisibleWidth, gridOriginX);
         int hoveredCellZ = screenToMapCellZ(mouseScreenY, prevVisibleHeight, gridOriginZ);
 
-        System.out.printf("[zoomCamera] block: %d/%d\n",hoveredCellX,hoveredCellZ);
-        
+        float nextZoom = blockSizePx;
+        if (direction > 0) {
+            nextZoom *= ZOOM_STEP;
+        } else {
+            nextZoom /= ZOOM_STEP;
+        }
+        blockSizePx = clamp(nextZoom, MIN_BLOCK_SIZE_PX, MAX_BLOCK_SIZE_PX);
+
+        System.out.printf("[zoomCamera] block: %d/%d size: %f\n", hoveredCellX, hoveredCellZ, blockSizePx);
+
+        positionCameraForMap();
+        refreshVisibleChunks();
+
+        int newVisibleWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int newVisibleHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
+
+        int targetOriginX = hoveredCellX + (newVisibleWidth / 2);
+        int targetOriginZ = hoveredCellZ + (newVisibleHeight / 2);
+
+        gridOriginX = clamp(targetOriginX, 0, Math.max(0, mapData.width - newVisibleWidth));
+        gridOriginZ = clamp(targetOriginZ, 0, Math.max(0, mapData.height - newVisibleHeight));
+
+        refreshVisibleChunks();
+    }
+
+    private void zoomCamera(int direction) {
+        if (mapData == null) {
+            return;
+        }
+
+        Vector2f cursor = inputManager.getCursorPosition();
+        float mouseScreenX = cursor.x;
+        float mouseScreenY = cursor.y;
+
+        int prevVisibleWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int prevVisibleHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
+
+        float viewportWidth = Math.max(1f, cam.getWidth());
+        float viewportHeight = Math.max(1f, cam.getHeight());
+
+        float xRatio = clamp(mouseScreenX / viewportWidth, 0f, 1f);
+        float zRatio = clamp(mouseScreenY / viewportHeight, 0f, 1f);
+
+        float anchorMapX = gridOriginX + (xRatio * prevVisibleWidth);
+        float anchorMapZ = gridOriginZ + (zRatio * prevVisibleHeight);
+
         float nextZoom = blockSizePx;
         if (direction > 0) {
             nextZoom *= ZOOM_STEP;
@@ -235,11 +355,13 @@ public class Main extends SimpleApplication {
         int newVisibleWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
         int newVisibleHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
 
-        int targetOriginX = hoveredCellX - (newVisibleWidth / 2);
-        int targetOriginZ = hoveredCellZ - (newVisibleHeight / 2);
+        int newOriginX = Math.round(anchorMapX - (xRatio * newVisibleWidth));
+        int newOriginZ = Math.round(anchorMapZ - (zRatio * newVisibleHeight));
 
-        gridOriginX = clamp(targetOriginX, 0, Math.max(0, mapData.width - newVisibleWidth));
-        gridOriginZ = clamp(targetOriginZ, 0, Math.max(0, mapData.height - newVisibleHeight));
+        gridOriginX = clamp(newOriginX, 0, Math.max(0, mapData.width - newVisibleWidth));
+        gridOriginZ = clamp(newOriginZ, 0, Math.max(0, mapData.height - newVisibleHeight));
+
+        System.out.printf("[zoomCamera] originX/originY: %d/%d size: %f\n", gridOriginX, gridOriginZ, blockSizePx);
 
         refreshVisibleChunks();
     }
