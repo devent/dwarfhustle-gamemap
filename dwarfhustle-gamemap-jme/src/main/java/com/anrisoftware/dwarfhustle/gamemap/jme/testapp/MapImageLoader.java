@@ -2,6 +2,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 
 public class MapImageLoader {
 
@@ -10,8 +11,9 @@ public class MapImageLoader {
     public static final int WATER = 2;
     public static final int SAND = 3;
     public static final int DIRT = 4;
-    public static final int STONE = 5;
-    public static final int MAGMA = 6;
+    public static final int CLAY = 5;
+    public static final int STONE = 6;
+    public static final int MAGMA = 7;
 
     public static final class MapData {
         public final int width;
@@ -119,8 +121,14 @@ public class MapImageLoader {
         if (r == 255 && g == 255 && b == 0) {
             return SAND;
         }
+        if (r == 127 && g == 0 && b == 0) {
+            return DIRT;
+        }
         if (r == 137 && g == 68 && b == 6) {
             return DIRT;
+        }
+        if (r == 127 && g == 0 && b == 127) {
+            return CLAY;
         }
         if (r == 178 && g == 178 && b == 178) {
             return STONE;

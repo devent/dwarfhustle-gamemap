@@ -10,8 +10,10 @@ public class TerrainCell {
     public short alpha;
     public Geometry block;
     public Material material;
-    public boolean visible;
-
+    public int belowCurrentLayer; // 0 = current layer, 1..3 = how many layers below current
+    public boolean solid;        // true for dirt/stone/sand
+    public boolean visible;      // false when hidden by solid block above it
+    
     public void setMaterial(Material mat) {
         block.setMaterial(mat);
     }

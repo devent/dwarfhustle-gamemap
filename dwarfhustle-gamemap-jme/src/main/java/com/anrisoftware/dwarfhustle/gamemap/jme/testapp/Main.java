@@ -20,6 +20,9 @@ import com.jme3.input.event.KeyInputEvent;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
+import com.jme3.light.DirectionalLight;
+import com.jme3.math.ColorRGBA;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.system.AppSettings;
@@ -58,19 +61,32 @@ public class Main extends SimpleApplication {
     private float dragAccumX = 0f;
     private float dragAccumZ = 0f;
 
+    private static final float CAMERA_DRAG_SENSITIVITY_DEG = 0.25f;
+
+    private boolean shiftLeftMousePressed = false;
+    private float cameraRotationZDeg = 0.0f;
+    private float cameraRotationXDeg = 0.0f;
 
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
+        load_terrain_4_4_4_2(parent, app);
         // load_terrain_32_32_32_8(parent, app);
-        load_terrain_128_128_128_8(parent, app);
+        // load_terrain_128_128_128_8(parent, app);
         // load_terrain_512_512_128_16(parent, app);
 
         app.start();
     }
 
+    private static void load_terrain_4_4_4_2(String parent, Main app) throws IOException {
+        Path path = Path.of(parent, "terrain-4-4-4-2.png");
+        int tileSize = 4;
+        int columns = 2;
+        app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
+    }
+
     private static void load_terrain_32_32_32_8(String parent, Main app) throws IOException {
-        Path path = Path.of(parent, "terrain-32-32-32-8.png");
+        Path path = Path.of(parent, "terrain-32-32-32-8-air.png");
         int tileSize = 32;
         int columns = 8;
         app.setPreloadedImage(ImageIO.read(path.toFile()), tileSize, columns);
@@ -116,6 +132,14 @@ public class Main extends SimpleApplication {
         refreshVisibleChunks();
         initInput();
         positionCameraForMap();
+        addLights();
+    }
+
+    private void addLights() {
+        DirectionalLight sun = new DirectionalLight();
+        sun.setDirection(new Vector3f(-1f, -2f, -1f).normalizeLocal());
+        sun.setColor(ColorRGBA.White);
+        rootNode.addLight(sun);
     }
 
     public void paintTerrain(int x, int z, int layer, int terrainType) {
@@ -130,7 +154,11 @@ public class Main extends SimpleApplication {
         int chunkWidth = visibleWidth + (BORDER_BLOCKS * 2);
         int chunkHeight = visibleHeight + (BORDER_BLOCKS * 2);
 
-        terrainGrid.invalidateChunkAt(x, z, layer, chunkWidth, chunkHeight);
+        int minLayer = Math.max(0, layer - 3);
+        for (int renderLayer = layer; renderLayer >= minLayer; renderLayer--) {
+            terrainGrid.invalidateChunkAt(x, z, renderLayer, chunkWidth, chunkHeight);
+        }
+
         refreshVisibleChunks();
     }
 
@@ -147,6 +175,8 @@ public class Main extends SimpleApplication {
 
         inputManager.addMapping("WheelUp", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, false));
         inputManager.addMapping("WheelDown", new MouseAxisTrigger(MouseInput.AXIS_WHEEL, true));
+
+        inputManager.addMapping("ResetCamera", new KeyTrigger(KeyInput.KEY_R));
 
         ActionListener listener = (name, pressed, tpf) -> {
             if ("ShiftZoomLeft".equals(name) || "ShiftZoomRight".equals(name)) {
@@ -177,13 +207,16 @@ public class Main extends SimpleApplication {
             case "ZoomOut":
                 zoomCamera(-1);
                 break;
+            case "ResetCamera":
+                resetCamera();
+                break;
             default:
                 break;
             }
         };
 
         inputManager.addListener(listener, "PanLeft", "PanRight", "PanUp", "PanDown", "ZoomIn", "ZoomOut",
-                "ShiftZoomLeft", "ShiftZoomRight");
+                "ShiftZoomLeft", "ShiftZoomRight", "ResetCamera");
 
         inputManager.addListener(new AnalogListener() {
             @Override
@@ -223,6 +256,20 @@ public class Main extends SimpleApplication {
 
             @Override
             public void onMouseMotionEvent(MouseMotionEvent evt) {
+                if (shiftLeftMousePressed) {
+                    float dx = evt.getDX();
+                    float dy = evt.getDY();
+
+                    cameraRotationZDeg += dx * CAMERA_DRAG_SENSITIVITY_DEG;
+                    cameraRotationXDeg += dy * CAMERA_DRAG_SENSITIVITY_DEG;
+
+                    cameraRotationZDeg = normalizeAngle(cameraRotationZDeg);
+                    cameraRotationXDeg = normalizeAngle(cameraRotationXDeg);
+
+                    positionCameraForMap();
+                    return;
+                }
+
                 if (!middleMousePressed) {
                     return;
                 }
@@ -230,7 +277,6 @@ public class Main extends SimpleApplication {
                 float dx = evt.getDX() / MIDDLE_MOUSE_DRAG_SENSITIVITY;
                 float dy = evt.getDY() / MIDDLE_MOUSE_DRAG_SENSITIVITY;
 
-                // Accumulate continuous drag
                 dragAccumX += dx;
                 dragAccumZ += dy;
 
@@ -238,7 +284,6 @@ public class Main extends SimpleApplication {
                 int panZ = Math.round(dragAccumZ);
 
                 if (panX != 0 || panZ != 0) {
-                    // Dragging the mouse right should move the map right; invert for natural feel
                     pan(panX, -panZ);
 
                     dragAccumX -= panX;
@@ -248,8 +293,13 @@ public class Main extends SimpleApplication {
 
             @Override
             public void onMouseButtonEvent(MouseButtonEvent evt) {
+                if (evt.getButtonIndex() == MouseInput.BUTTON_LEFT) {
+                    shiftLeftMousePressed = evt.isPressed() && shiftPressed;
+                }
+
                 if (evt.getButtonIndex() == MouseInput.BUTTON_MIDDLE) {
                     middleMousePressed = evt.isPressed();
+
                     if (middleMousePressed) {
                         dragAccumX = 0f;
                         dragAccumZ = 0f;
@@ -303,7 +353,7 @@ public class Main extends SimpleApplication {
         }
         blockSizePx = clamp(nextZoom, MIN_BLOCK_SIZE_PX, MAX_BLOCK_SIZE_PX);
 
-        System.out.printf("[zoomCamera] block: %d/%d size: %f\n", hoveredCellX, hoveredCellZ, blockSizePx);
+        System.out.printf("[zoomCamera] block: %d/%d size: %f\n", hoveredCellX, hoveredCellZ, blockSizePx); // TODO
 
         positionCameraForMap();
         refreshVisibleChunks();
@@ -363,6 +413,21 @@ public class Main extends SimpleApplication {
 
         System.out.printf("[zoomCamera] originX/originY: %d/%d size: %f\n", gridOriginX, gridOriginZ, blockSizePx);
 
+        refreshVisibleChunks();
+    }
+
+    private void rotateCameraX(float deltaDegrees) {
+        cameraRotationXDeg += deltaDegrees;
+        positionCameraForMap();
+    }
+
+    private void resetCamera() {
+        blockSizePx = DEFAULT_BLOCK_SIZE_PX;
+        cameraRotationXDeg = 0f;
+        cameraRotationZDeg = 0f;
+
+        centerMapOnStart();
+        positionCameraForMap();
         refreshVisibleChunks();
     }
 
@@ -476,8 +541,18 @@ public class Main extends SimpleApplication {
     private void positionCameraForMap() {
         float cameraHeight = computeTopDownCameraHeight();
 
+        float pitch = (float) Math.toRadians(cameraRotationXDeg);
+        float yaw = (float) Math.toRadians(cameraRotationZDeg);
+
+        Quaternion pitchRotation = new Quaternion().fromAngleAxis(pitch, Vector3f.UNIT_X);
+
+        Quaternion yawRotation = new Quaternion().fromAngleAxis(yaw, Vector3f.UNIT_Z);
+
+        Vector3f cameraOffset = yawRotation.mult(pitchRotation.mult(new Vector3f(0f, cameraHeight, 0f)));
+
         cam.setFrustumPerspective(FOV_Y_DEG, 1920f / 1080f, 0.1f, 10000f);
-        cam.setLocation(new Vector3f(0f, cameraHeight, 0f));
+
+        cam.setLocation(cameraOffset);
         cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
     }
 
@@ -489,5 +564,17 @@ public class Main extends SimpleApplication {
     private float computeTopDownCameraHeight() {
         double halfFov = Math.toRadians(FOV_Y_DEG / 2.0);
         return (float) ((BLOCK_SIDE_WORLD_UNITS * SCREEN_HEIGHT_PX) / (2.0 * getBlockSizePx() * Math.tan(halfFov)));
+    }
+
+    private static float normalizeAngle(float angle) {
+        angle %= 360.0f;
+
+        if (angle > 180.0f) {
+            angle -= 360.0f;
+        } else if (angle < -180.0f) {
+            angle += 360.0f;
+        }
+
+        return angle;
     }
 }

@@ -1,11 +1,16 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
 
-import com.jme3.scene.instancing.InstancedNode;
+import static com.jme3.renderer.queue.RenderQueue.Bucket.Opaque;
+import static com.jme3.renderer.queue.RenderQueue.Bucket.Transparent;
+
+import com.jme3.scene.Node;
 
 public class TerrainChunk {
     public final int chunkX;
     public final int chunkZ;
-    public final InstancedNode node;
+    public final Node node;
+    public final Node opaqueNode;
+    public final Node transparentNode;
     public final int startX;
     public final int startZ;
     public final int width;
@@ -18,6 +23,15 @@ public class TerrainChunk {
         this.startZ = startZ;
         this.width = width;
         this.height = height;
-        this.node = new InstancedNode("chunk_" + chunkX + "_" + chunkZ);
+
+        this.node = new Node("chunk_" + chunkX + "_" + chunkZ);
+        this.opaqueNode = new Node("chunk_" + chunkX + "_" + chunkZ + "_opaque");
+        this.transparentNode = new Node("chunk_" + chunkX + "_" + chunkZ + "_transparent");
+
+        this.opaqueNode.setQueueBucket(Opaque);
+        this.transparentNode.setQueueBucket(Transparent);
+
+        this.node.attachChild(this.opaqueNode);
+        this.node.attachChild(this.transparentNode);
     }
 }
