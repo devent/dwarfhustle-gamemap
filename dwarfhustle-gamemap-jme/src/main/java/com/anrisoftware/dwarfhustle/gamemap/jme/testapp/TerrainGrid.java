@@ -23,8 +23,10 @@ import com.jme3.util.BufferUtils;
 public class TerrainGrid {
 
     public static final int CHUNK_SIZE = 32;
-    private static final int MAX_BELOW_LAYERS = 0;
+    private static final int MAX_BELOW_LAYERS = 1;
     private static final float DARKEN_STEP = 20.0f;
+
+    private int cachedLayer = Integer.MIN_VALUE;
 
     private final AssetManager assetManager;
     private final Node root = new Node("terrainGrid");
@@ -71,13 +73,18 @@ public class TerrainGrid {
             int visibleHeight) {
         root.detachAllChildren();
 
+        if (cachedLayer != layer) {
+            chunkCache.clear();
+            cachedLayer = layer;
+        }
+
         int endX = Math.min(startX + visibleWidth, width);
         int endZ = Math.min(startZ + visibleHeight, height);
 
         root.setLocalTranslation(-(visibleWidth / 2f), 0f, -(visibleHeight / 2f));
 
         for (int renderLayer = layer + MAX_BELOW_LAYERS; renderLayer >= 0
-                && (layer - renderLayer) <= MAX_BELOW_LAYERS; renderLayer--) {
+                && (layer - renderLayer) < MAX_BELOW_LAYERS; renderLayer--) {
             System.out.printf("renderLayer: %d\n", renderLayer); // TODO
             for (int cz = startZ; cz < endZ; cz += visibleHeight) {
                 for (int cx = startX; cx < endX; cx += visibleWidth) {
@@ -130,7 +137,7 @@ public class TerrainGrid {
                     continue;
                 }
 
-                int belowCurrentLayer = Math.max(0, currentLayer - renderLayer);
+                int belowCurrentLayer = Math.max(0, renderLayer - currentLayer);
 
                 if (isTransparentTerrain(terrainType)) {
                     appendTransparentTopFace(transparentVertsByType, transparentIndicesByType, x - chunkX, z - chunkZ,
