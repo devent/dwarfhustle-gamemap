@@ -30,7 +30,11 @@ public class TerrainGrid {
 
     private final AssetManager assetManager;
     private final Node root = new Node("terrainGrid");
-    private final Box blockMesh = new Box(0.5f, 0.5f, 0.5f);
+
+    private static final float BLOCK_INSET_GAP_FIX = 0.0005f;
+
+    private final Box blockMesh = new Box(0.5f + BLOCK_INSET_GAP_FIX, 0.5f + BLOCK_INSET_GAP_FIX,
+            0.5f + BLOCK_INSET_GAP_FIX);
 
     private final int width;
     private final int height;
@@ -85,14 +89,11 @@ public class TerrainGrid {
 
         for (int renderLayer = layer + MAX_BELOW_LAYERS; renderLayer >= 0
                 && (layer - renderLayer) < MAX_BELOW_LAYERS; renderLayer--) {
-            System.out.printf("renderLayer: %d\n", renderLayer); // TODO
             for (int cz = startZ; cz < endZ; cz += visibleHeight) {
                 for (int cx = startX; cx < endX; cx += visibleWidth) {
                     String key = cx + ":" + cz + ":" + renderLayer + ":" + visibleWidth + ":" + visibleHeight;
                     TerrainChunk chunk = chunkCache.get(key);
-                    System.out.printf("%s = %s\n", key, chunk); // TODO
                     if (chunk == null) {
-                        System.out.printf("[buildChunk] %s\n", key); // TODO
                         chunk = buildChunk(cx, cz, renderLayer, layer, map, visibleWidth, visibleHeight);
                         chunkCache.put(key, chunk);
                     }
@@ -168,7 +169,6 @@ public class TerrainGrid {
             chunk.opaqueNode.attachChild(typeNode);
         }
 
-        System.out.println("transparentVertsByType: " + transparentVertsByType.size()); // TODO
         for (Map.Entry<Integer, List<Vector3f>> entry : transparentVertsByType.entrySet()) {
             int type = entry.getKey();
             List<Vector3f> verts = entry.getValue();
@@ -185,7 +185,6 @@ public class TerrainGrid {
                     "transparent_" + type + "_" + chunkX + "_" + chunkZ + "_" + renderLayer, verts, indices, color);
 
             chunk.transparentNode.attachChild(transparentMesh);
-            System.out.println("transparentNode: " + chunk.transparentNode.getChildren().size()); // TODO
         }
 
         return chunk;
@@ -266,18 +265,10 @@ public class TerrainGrid {
         indices.add(base + 0);
         indices.add(base + 2);
         indices.add(base + 3);
-
-        System.out.println(); // TODO
-        for (int i : indices) {
-            System.out.print(verts.get(i) + "/"); // TODO
-        }
-        System.out.println(); // TODO
     }
 
     private Geometry buildTransparentChunkGeometry(String name, List<Vector3f> verts, List<Integer> indices,
             ColorRGBA color) {
-        System.out.printf("[TerrainGrid.buildTransparentChunkGeometry()] name=%s vertices=%d indices=%d color=%s%n",
-                name, verts.size(), indices.size(), color);
         Mesh mesh = new Mesh();
 
         float[] pos = new float[verts.size() * 3];
