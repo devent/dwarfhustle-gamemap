@@ -16,25 +16,18 @@ import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.VertexBuffer;
-import com.jme3.scene.instancing.InstancedNode;
-import com.jme3.scene.shape.Box;
 import com.jme3.util.BufferUtils;
 
 public class TerrainGrid {
 
     public static final int CHUNK_SIZE = 32;
-    private static final int MAX_BELOW_LAYERS = 1;
+    private static final int MAX_BELOW_LAYERS = 0;
     private static final float DARKEN_STEP = 20.0f;
 
     private int cachedLayer = Integer.MIN_VALUE;
 
     private final AssetManager assetManager;
     private final Node root = new Node("terrainGrid");
-
-    private static final float BLOCK_INSET_GAP_FIX = 0.0005f;
-
-    private final Box blockMesh = new Box(0.5f + BLOCK_INSET_GAP_FIX, 0.5f + BLOCK_INSET_GAP_FIX,
-            0.5f + BLOCK_INSET_GAP_FIX);
 
     private final int width;
     private final int height;
@@ -88,7 +81,7 @@ public class TerrainGrid {
         root.setLocalTranslation(-(visibleWidth / 2f), 0f, -(visibleHeight / 2f));
 
         for (int renderLayer = layer + MAX_BELOW_LAYERS; renderLayer >= 0
-                && (layer - renderLayer) < MAX_BELOW_LAYERS; renderLayer--) {
+                && (layer - renderLayer) <= MAX_BELOW_LAYERS; renderLayer--) {
             for (int cz = startZ; cz < endZ; cz += visibleHeight) {
                 for (int cx = startX; cx < endX; cx += visibleWidth) {
                     String key = cx + ":" + cz + ":" + renderLayer + ":" + visibleWidth + ":" + visibleHeight;
@@ -108,7 +101,7 @@ public class TerrainGrid {
 
         TerrainChunk chunk = new TerrainChunk(chunkX, chunkZ, chunkX, chunkZ, chunkWidth, chunkHeight);
 
-        Map<Integer, InstancedNode> opaqueByType = new HashMap<>();
+        Map<Integer, OpaqueMeshData> opaqueByType = new HashMap<>();
 
         int chunkEndX = Math.min(chunkX + chunkWidth, map.width);
         int chunkEndZ = Math.min(chunkZ + chunkHeight, map.height);
@@ -129,10 +122,7 @@ public class TerrainGrid {
                     continue;
                 }
 
-                // IMPORTANT: find the first non-vacuum block above this one.
-                // Transparent layers are treated as gaps, not blockers.
                 int aboveType = findVisibleBlockAbove(map, x, z, renderLayer, currentLayer);
-
                 boolean visible = isVisibleForLayer(terrainType, aboveType);
                 if (!visible) {
                     continue;
@@ -144,29 +134,38 @@ public class TerrainGrid {
                     appendTransparentTopFace(transparentVertsByType, transparentIndicesByType, x - chunkX, z - chunkZ,
                             -belowCurrentLayer, terrainType);
                 } else {
-                    Material mat = getMaterialForTerrainType(terrainType, belowCurrentLayer);
-                    InstancedNode typeNode = opaqueByType.get(terrainType);
-                    if (typeNode == null) {
-                        String name = "type_" + terrainType + "_layer_" + renderLayer + "_chunk_" + chunkX + "_"
-                                + chunkZ;
-                        typeNode = new InstancedNode(name);
-                        typeNode.setMaterial(mat);
-                        opaqueByType.put(terrainType, typeNode);
-                    }
+                    OpaqueMeshData meshData = opaqueByType.computeIfAbsent(terrainType,
+                            ignored -> new OpaqueMeshData());
 
-                    Geometry block = new Geometry("block_" + x + "_" + z + "_" + renderLayer, blockMesh);
-                    block.setMaterial(mat);
-                    block.setLocalTranslation(x - chunkX + 0.5f, -belowCurrentLayer, z - chunkZ + 0.5f);
-                    block.setQueueBucket(RenderQueue.Bucket.Opaque);
-                    typeNode.attachChild(block);
+                    float localX = x - chunkX + 0.5f;
+                    float localZ = z - chunkZ + 0.5f;
+                    float centerY = -belowCurrentLayer;
+
+                    boolean sameLeft = sameTerrainAt(map, x - 1, z, renderLayer, terrainType);
+                    boolean sameRight = sameTerrainAt(map, x + 1, z, renderLayer, terrainType);
+                    boolean sameBack = sameTerrainAt(map, x, z - 1, renderLayer, terrainType);
+                    boolean sameFront = sameTerrainAt(map, x, z + 1, renderLayer, terrainType);
+
+                    appendBlockExposedFaces(meshData, localX, centerY, localZ, !sameLeft, !sameRight, true, true,
+                            !sameBack, !sameFront);
                 }
             }
         }
 
-        for (InstancedNode typeNode : opaqueByType.values()) {
-            typeNode.instance();
-            typeNode.setQueueBucket(RenderQueue.Bucket.Opaque);
-            chunk.opaqueNode.attachChild(typeNode);
+        for (Map.Entry<Integer, OpaqueMeshData> entry : opaqueByType.entrySet()) {
+            int terrainType = entry.getKey();
+            OpaqueMeshData data = entry.getValue();
+
+            if (data.indices.isEmpty()) {
+                continue;
+            }
+
+            Mesh mesh = data.toMesh();
+            Geometry geometry = new Geometry("opaque_" + terrainType + "_" + chunkX + "_" + chunkZ + "_" + renderLayer,
+                    mesh);
+            geometry.setMaterial(getMaterialForTerrainType(terrainType, Math.max(0, renderLayer - currentLayer)));
+            geometry.setQueueBucket(RenderQueue.Bucket.Opaque);
+            chunk.opaqueNode.attachChild(geometry);
         }
 
         for (Map.Entry<Integer, List<Vector3f>> entry : transparentVertsByType.entrySet()) {
@@ -385,7 +384,7 @@ public class TerrainGrid {
         mat.setColor("Diffuse", color);
         mat.setColor("Specular", ColorRGBA.White);
         mat.setFloat("Shininess", 16f);
-        mat.setBoolean("UseInstancing", true);
+        mat.setBoolean("UseInstancing", false);
 
         if (color.a < 1f) {
             mat.getAdditionalRenderState().setBlendMode(BlendMode.Alpha);
@@ -408,4 +407,34 @@ public class TerrainGrid {
         }
         return false;
     }
+
+    private boolean sameTerrainAt(MapImageLoader.MapData map, int x, int z, int layer, int terrainType) {
+        return x >= 0 && x < map.width && z >= 0 && z < map.height && map.getTerrainType(x, z, layer) == terrainType;
+    }
+
+    private static void appendBlockExposedFaces(OpaqueMeshData mesh, float x, float y, float z, boolean left,
+            boolean right, boolean bottom, boolean top, boolean back, boolean front) {
+
+        float h = 0.5f;
+
+        if (right) {
+            mesh.addFace(x + h, y - h, z - h, x + h, y + h, z - h, x + h, y + h, z + h, x + h, y - h, z + h, 1, 0, 0);
+        }
+        if (left) {
+            mesh.addFace(x - h, y - h, z + h, x - h, y + h, z + h, x - h, y + h, z - h, x - h, y - h, z - h, -1, 0, 0);
+        }
+        if (top) {
+            mesh.addFace(x - h, y + h, z - h, x - h, y + h, z + h, x + h, y + h, z + h, x + h, y + h, z - h, 0, 1, 0);
+        }
+        if (bottom) {
+            mesh.addFace(x - h, y - h, z + h, x - h, y - h, z - h, x + h, y - h, z - h, x + h, y - h, z + h, 0, -1, 0);
+        }
+        if (front) {
+            mesh.addFace(x + h, y - h, z + h, x + h, y + h, z + h, x - h, y + h, z + h, x - h, y - h, z + h, 0, 0, 1);
+        }
+        if (back) {
+            mesh.addFace(x - h, y - h, z - h, x - h, y + h, z - h, x + h, y + h, z - h, x + h, y - h, z - h, 0, 0, -1);
+        }
+    }
+
 }
