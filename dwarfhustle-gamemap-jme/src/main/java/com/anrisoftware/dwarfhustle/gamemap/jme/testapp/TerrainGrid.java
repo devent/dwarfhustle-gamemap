@@ -21,7 +21,7 @@ import com.jme3.util.BufferUtils;
 public class TerrainGrid {
 
     public static final int CHUNK_SIZE = 32;
-    private static final int MAX_BELOW_LAYERS = 2;
+    private static final int MAX_BELOW_LAYERS = 20;
     private static final float DARKEN_STEP = 20.0f;
 
     private int cachedLayer = Integer.MIN_VALUE;
@@ -85,7 +85,6 @@ public class TerrainGrid {
                 for (int cx = startX; cx < endX; cx += visibleWidth) {
                     String key = cx + ":" + cz + ":" + renderLayer + ":" + visibleWidth + ":" + visibleHeight;
                     TerrainChunk chunk = chunkCache.get(key);
-                    System.out.printf("%s: %s\n", key, chunk); // TODO
                     if (chunk == null) {
                         chunk = buildChunk(cx, cz, renderLayer, layer, map, visibleWidth, visibleHeight);
                         chunkCache.put(key, chunk);
@@ -110,9 +109,6 @@ public class TerrainGrid {
         Map<Integer, List<Integer>> transparentIndicesByType = new HashMap<>();
 
         int belowCurrentLayer = Math.max(0, renderLayer - currentLayer);
-
-        System.out.printf("[buildChunk] renderLayer: %d, currentLayer: %d, belowCurrentLayer: %d\n", renderLayer,
-                currentLayer, belowCurrentLayer); // TODO
 
         for (int z = chunkZ; z < chunkEndZ; z++) {
             for (int x = chunkX; x < chunkEndX; x++) {
@@ -175,7 +171,6 @@ public class TerrainGrid {
             int type = entry.getKey();
             List<Vector3f> verts = entry.getValue();
             List<Integer> indices = transparentIndicesByType.get(type);
-            System.out.println("verts: " + verts.size()); // TODO
 
             if (verts == null || indices == null || verts.isEmpty()) {
                 continue;
@@ -362,7 +357,7 @@ public class TerrainGrid {
         case MapImageLoader.VACUUM:
             return ColorRGBA.Black;
         case MapImageLoader.AIR:
-            return new ColorRGBA(200f / 255f, 212f / 255f, 255f / 255f, 0.01f);
+            return new ColorRGBA(200.2f / 255f, 200.6f / 255f, 255f / 255f, 0.5f);
         case MapImageLoader.WATER:
             return new ColorRGBA(0f, 0f, 1f, 0.55f);
         case MapImageLoader.SAND:

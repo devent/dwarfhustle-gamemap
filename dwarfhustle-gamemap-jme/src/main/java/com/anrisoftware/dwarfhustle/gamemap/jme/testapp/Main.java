@@ -70,9 +70,9 @@ public class Main extends SimpleApplication {
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
-        load_terrain_4_4_4_2(parent, app);
+      //  load_terrain_4_4_4_2(parent, app);
        //  load_terrain_32_32_32_8(parent, app);
-        // load_terrain_128_128_128_8(parent, app);
+         load_terrain_128_128_128_8(parent, app);
         // load_terrain_512_512_128_16(parent, app);
 
         app.start();
@@ -136,6 +136,7 @@ public class Main extends SimpleApplication {
     }
 
     private void addLights() {
+        viewPort.setBackgroundColor(ColorRGBA.White);
         DirectionalLight sun = new DirectionalLight();
         sun.setDirection(new Vector3f(-1f, -2f, -1f).normalizeLocal());
         sun.setColor(ColorRGBA.White);
@@ -539,6 +540,10 @@ public class Main extends SimpleApplication {
     }
 
     private void positionCameraForMap() {
+        positionCameraForMapPer();
+    }
+
+    private void positionCameraForMapPer() {
         float cameraHeight = computeTopDownCameraHeight();
 
         float pitch = (float) Math.toRadians(cameraRotationXDeg);
@@ -554,6 +559,30 @@ public class Main extends SimpleApplication {
 
         cam.setLocation(cameraOffset);
         cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
+    }
+
+    private void positionCameraForMapOrtho() {
+        float cameraHeight = computeTopDownCameraHeight();
+
+        float pitch = (float) Math.toRadians(cameraRotationXDeg);
+        float yaw = (float) Math.toRadians(cameraRotationZDeg);
+
+        Quaternion pitchRotation = new Quaternion().fromAngleAxis(pitch, Vector3f.UNIT_X);
+        Quaternion yawRotation = new Quaternion().fromAngleAxis(yaw, Vector3f.UNIT_Z);
+        Vector3f cameraOffset = yawRotation.mult(
+                pitchRotation.mult(new Vector3f(0f, cameraHeight, 0f)));
+
+        float viewportWidth = Math.max(1f, cam.getWidth());
+        float viewportHeight = Math.max(1f, cam.getHeight());
+        float halfWidth = viewportWidth / (2f * blockSizePx);
+        float halfHeight = viewportHeight / (2f * blockSizePx);
+
+        cam.setParallelProjection(true);
+        cam.setFrustum(0.1f, 10000f, -halfWidth, halfWidth, halfHeight, -halfHeight);
+        cam.setLocation(cameraOffset);
+
+        // The map lies in the X-Z plane, so use Z as the camera's screen-up direction.
+        cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Z);
     }
 
     /**
