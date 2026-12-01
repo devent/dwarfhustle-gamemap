@@ -21,7 +21,7 @@ import com.jme3.util.BufferUtils;
 public class TerrainGrid {
 
     public static final int CHUNK_SIZE = 32;
-    private static final int MAX_BELOW_LAYERS = 0;
+    private static final int MAX_BELOW_LAYERS = 2;
     private static final float DARKEN_STEP = 20.0f;
 
     private int cachedLayer = Integer.MIN_VALUE;
@@ -80,12 +80,12 @@ public class TerrainGrid {
 
         root.setLocalTranslation(-(visibleWidth / 2f), 0f, -(visibleHeight / 2f));
 
-        for (int renderLayer = layer + MAX_BELOW_LAYERS; renderLayer >= 0
-                && (layer - renderLayer) <= MAX_BELOW_LAYERS; renderLayer--) {
+        for (int renderLayer = layer + MAX_BELOW_LAYERS; renderLayer >= layer; renderLayer--) {
             for (int cz = startZ; cz < endZ; cz += visibleHeight) {
                 for (int cx = startX; cx < endX; cx += visibleWidth) {
                     String key = cx + ":" + cz + ":" + renderLayer + ":" + visibleWidth + ":" + visibleHeight;
                     TerrainChunk chunk = chunkCache.get(key);
+                    System.out.printf("%s: %s\n", key, chunk); // TODO
                     if (chunk == null) {
                         chunk = buildChunk(cx, cz, renderLayer, layer, map, visibleWidth, visibleHeight);
                         chunkCache.put(key, chunk);
@@ -109,6 +109,11 @@ public class TerrainGrid {
         Map<Integer, List<Vector3f>> transparentVertsByType = new HashMap<>();
         Map<Integer, List<Integer>> transparentIndicesByType = new HashMap<>();
 
+        int belowCurrentLayer = Math.max(0, renderLayer - currentLayer);
+
+        System.out.printf("[buildChunk] renderLayer: %d, currentLayer: %d, belowCurrentLayer: %d\n", renderLayer,
+                currentLayer, belowCurrentLayer); // TODO
+
         for (int z = chunkZ; z < chunkEndZ; z++) {
             for (int x = chunkX; x < chunkEndX; x++) {
                 int terrainType = map.getTerrainType(x, z, renderLayer);
@@ -127,8 +132,6 @@ public class TerrainGrid {
                 if (!visible) {
                     continue;
                 }
-
-                int belowCurrentLayer = Math.max(0, renderLayer - currentLayer);
 
                 if (isTransparentTerrain(terrainType)) {
                     appendTransparentTopFace(transparentVertsByType, transparentIndicesByType, x - chunkX, z - chunkZ,
@@ -223,9 +226,9 @@ public class TerrainGrid {
             return false;
         }
 
-        // Liquid blocks are hidden by liquid blocks above them.
+        // Liquid blocks are hidden by solid blocks above them.
         if (isLiquidTerrain(terrainType)) {
-            return !isLiquidTerrain(aboveType);
+            return !isSolid(aboveType);
         }
 
         // Solid blocks are hidden by solid blocks above them.
@@ -359,7 +362,7 @@ public class TerrainGrid {
         case MapImageLoader.VACUUM:
             return ColorRGBA.Black;
         case MapImageLoader.AIR:
-            return new ColorRGBA(0f, 1f, 1f, 0.25f);
+            return new ColorRGBA(200f / 255f, 212f / 255f, 255f / 255f, 0.01f);
         case MapImageLoader.WATER:
             return new ColorRGBA(0f, 0f, 1f, 0.55f);
         case MapImageLoader.SAND:

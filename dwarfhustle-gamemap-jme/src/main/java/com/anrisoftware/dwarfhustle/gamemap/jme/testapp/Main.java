@@ -70,9 +70,9 @@ public class Main extends SimpleApplication {
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
-        //load_terrain_4_4_4_2(parent, app);
+        load_terrain_4_4_4_2(parent, app);
        //  load_terrain_32_32_32_8(parent, app);
-         load_terrain_128_128_128_8(parent, app);
+        // load_terrain_128_128_128_8(parent, app);
         // load_terrain_512_512_128_16(parent, app);
 
         app.start();
@@ -554,10 +554,6 @@ public class Main extends SimpleApplication {
 
         cam.setLocation(cameraOffset);
         cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
-        
-        float dt = 1e-2f;
-        cam.setLocation(cam.getLocation().add(dt, dt, dt));
-        cam.lookAt(cam.getLocation().add(cam.getDirection()), cam.getUp());
     }
 
     /**
