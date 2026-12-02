@@ -67,7 +67,7 @@ public class TerrainGrid {
     }
 
     public void rebuildVisibleChunks(int layer, MapImageLoader.MapData map, int startX, int startZ, int visibleWidth,
-            int visibleHeight) {
+            int visibleHeight, float cameraHeight) {
         root.detachAllChildren();
 
         if (cachedLayer != layer) {
@@ -75,30 +75,47 @@ public class TerrainGrid {
             cachedLayer = layer;
         }
 
-        int endX = Math.min(startX + visibleWidth, width);
-        int endZ = Math.min(startZ + visibleHeight, height);
+        float baseCenterX = startX + visibleWidth / 2f;
+        float baseCenterZ = startZ + visibleHeight / 2f;
 
         root.setLocalTranslation(-(visibleWidth / 2f), 0f, -(visibleHeight / 2f));
 
         for (int renderLayer = layer + MAX_BELOW_LAYERS; renderLayer >= layer; renderLayer--) {
-            for (int cz = startZ; cz < endZ; cz += visibleHeight) {
-                for (int cx = startX; cx < endX; cx += visibleWidth) {
-                    String key = cx + ":" + cz + ":" + renderLayer + ":" + visibleWidth + ":" + visibleHeight;
+            int depth = renderLayer - layer;
+            float perspectiveScale = (cameraHeight + depth) / cameraHeight;
+
+            int layerWidth = Math.min(map.width, Math.max(1, (int) Math.ceil(visibleWidth * perspectiveScale)));
+            int layerHeight = Math.min(map.height, Math.max(1, (int) Math.ceil(visibleHeight * perspectiveScale)));
+
+            int layerStartX = clamp(Math.round(baseCenterX - layerWidth / 2f), 0, map.width - layerWidth);
+            int layerStartZ = clamp(Math.round(baseCenterZ - layerHeight / 2f), 0, map.height - layerHeight);
+
+            Node layerNode = new Node("terrainLayer_" + renderLayer);
+            layerNode.setLocalTranslation(layerStartX - startX, 0f, layerStartZ - startZ);
+            root.attachChild(layerNode);
+
+            for (int cz = layerStartZ; cz < layerStartZ + layerHeight; cz += layerHeight) {
+                for (int cx = layerStartX; cx < layerStartX + layerWidth; cx += layerWidth) {
+                    String key = cx + ":" + cz + ":" + renderLayer + ":" + layerWidth + ":" + layerHeight;
+
                     TerrainChunk chunk = chunkCache.get(key);
                     if (chunk == null) {
-                        chunk = buildChunk(cx, cz, renderLayer, layer, map, visibleWidth, visibleHeight);
+                        chunk = buildChunk(cx, cz, renderLayer, layer, map, layerStartX, layerStartZ, layerWidth,
+                                layerHeight);
                         chunkCache.put(key, chunk);
                     }
-                    root.attachChild(chunk.node);
+
+                    layerNode.attachChild(chunk.node);
                 }
             }
         }
     }
 
     private TerrainChunk buildChunk(int chunkX, int chunkZ, int renderLayer, int currentLayer,
-            MapImageLoader.MapData map, int chunkWidth, int chunkHeight) {
+            MapImageLoader.MapData map, int layerStartX, int layerStartZ, int chunkWidth, int chunkHeight) {
 
-        TerrainChunk chunk = new TerrainChunk(chunkX, chunkZ, chunkX, chunkZ, chunkWidth, chunkHeight);
+        TerrainChunk chunk = new TerrainChunk(chunkX - layerStartX, chunkZ - layerStartZ, chunkX, chunkZ, chunkWidth,
+                chunkHeight);
 
         Map<Integer, OpaqueMeshData> opaqueByType = new HashMap<>();
 
@@ -331,6 +348,10 @@ public class TerrainGrid {
     }
 
     private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }
 

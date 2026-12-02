@@ -70,9 +70,9 @@ public class Main extends SimpleApplication {
     public static void main(String[] args) throws IOException {
         Main app = new Main();
         String parent = "/home/devent/Projects/dwarf-hustle/docu-1/terrainimage";
-      //  load_terrain_4_4_4_2(parent, app);
-       //  load_terrain_32_32_32_8(parent, app);
-         load_terrain_128_128_128_8(parent, app);
+        // load_terrain_4_4_4_2(parent, app);
+        // load_terrain_32_32_32_8(parent, app);
+        load_terrain_128_128_128_8(parent, app);
         // load_terrain_512_512_128_16(parent, app);
 
         app.start();
@@ -482,11 +482,12 @@ public class Main extends SimpleApplication {
         gridOriginX = Math.max(0, Math.min(gridOriginX, mapData.width - visibleWidth));
         gridOriginZ = Math.max(0, Math.min(gridOriginZ, mapData.height - visibleHeight));
 
-        System.out.printf("[rebuildVisibleChunks] o=(%d,%d) v=(%d,%d) viewport=(%d,%d) blockSizePx=%.1f layer=%d%n",
-                gridOriginX, gridOriginZ, visibleWidth, visibleHeight, viewportWidth, viewportHeight, blockSizePx,
-                layerY);
+       // System.out.printf("[rebuildVisibleChunks] o=(%d,%d) v=(%d,%d) viewport=(%d,%d) blockSizePx=%.1f layer=%d%n",
+         //       gridOriginX, gridOriginZ, visibleWidth, visibleHeight, viewportWidth, viewportHeight, blockSizePx,
+           //     layerY);
 
-        terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, visibleWidth, visibleHeight);
+        terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, visibleWidth, visibleHeight,
+                computeTopDownCameraHeight());
     }
 
     private void changeLayer(int delta) {
@@ -569,8 +570,7 @@ public class Main extends SimpleApplication {
 
         Quaternion pitchRotation = new Quaternion().fromAngleAxis(pitch, Vector3f.UNIT_X);
         Quaternion yawRotation = new Quaternion().fromAngleAxis(yaw, Vector3f.UNIT_Z);
-        Vector3f cameraOffset = yawRotation.mult(
-                pitchRotation.mult(new Vector3f(0f, cameraHeight, 0f)));
+        Vector3f cameraOffset = yawRotation.mult(pitchRotation.mult(new Vector3f(0f, cameraHeight, 0f)));
 
         float viewportWidth = Math.max(1f, cam.getWidth());
         float viewportHeight = Math.max(1f, cam.getHeight());
