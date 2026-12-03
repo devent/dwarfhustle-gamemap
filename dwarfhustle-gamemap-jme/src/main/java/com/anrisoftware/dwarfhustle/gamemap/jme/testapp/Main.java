@@ -296,8 +296,11 @@ public class Main extends SimpleApplication {
             public void onMouseButtonEvent(MouseButtonEvent evt) {
                 if (evt.getButtonIndex() == MouseInput.BUTTON_LEFT) {
                     shiftLeftMousePressed = evt.isPressed() && shiftPressed;
-                }
 
+                    if (evt.isPressed() && !shiftPressed) {
+                        pickBlockAtCursor();
+                    }
+                }
                 if (evt.getButtonIndex() == MouseInput.BUTTON_MIDDLE) {
                     middleMousePressed = evt.isPressed();
 
@@ -482,9 +485,11 @@ public class Main extends SimpleApplication {
         gridOriginX = Math.max(0, Math.min(gridOriginX, mapData.width - visibleWidth));
         gridOriginZ = Math.max(0, Math.min(gridOriginZ, mapData.height - visibleHeight));
 
-       // System.out.printf("[rebuildVisibleChunks] o=(%d,%d) v=(%d,%d) viewport=(%d,%d) blockSizePx=%.1f layer=%d%n",
-         //       gridOriginX, gridOriginZ, visibleWidth, visibleHeight, viewportWidth, viewportHeight, blockSizePx,
-           //     layerY);
+        // System.out.printf("[rebuildVisibleChunks] o=(%d,%d) v=(%d,%d)
+        // viewport=(%d,%d) blockSizePx=%.1f layer=%d%n",
+        // gridOriginX, gridOriginZ, visibleWidth, visibleHeight, viewportWidth,
+        // viewportHeight, blockSizePx,
+        // layerY);
 
         terrainGrid.rebuildVisibleChunks(layerY, mapData, gridOriginX, gridOriginZ, visibleWidth, visibleHeight,
                 computeTopDownCameraHeight());
@@ -606,4 +611,117 @@ public class Main extends SimpleApplication {
 
         return angle;
     }
+
+    private void pickBlockAtCursor() {
+        if (mapData == null) {
+            return;
+        }
+
+        Vector2f cursor = inputManager.getCursorPosition();
+        Vector3f near = cam.getWorldCoordinates(cursor, 0f);
+        Vector3f far = cam.getWorldCoordinates(cursor, 1f);
+        Vector3f direction = far.subtract(near).normalizeLocal();
+
+        if (Math.abs(direction.y) < 1e-6f) {
+            return;
+        }
+
+        int viewportWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
+        int viewportHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
+        int visibleWidth = Math.min(mapData.width, viewportWidth + BORDER_BLOCKS * 2);
+        int visibleHeight = Math.min(mapData.height, viewportHeight + BORDER_BLOCKS * 2);
+
+        float nearestHit = Float.POSITIVE_INFINITY;
+        int pickedX = -1;
+        int pickedZ = -1;
+
+        for (int z = gridOriginZ; z < gridOriginZ + visibleHeight; z++) {
+            for (int x = gridOriginX; x < gridOriginX + visibleWidth; x++) {
+                int terrainType = mapData.getTerrainType(x, z, layerY);
+                if (terrainType == MapImageLoader.VACUUM) {
+                    continue;
+                }
+
+                float worldX = x - gridOriginX - visibleWidth / 2f;
+                float worldZ = z - gridOriginZ - visibleHeight / 2f;
+                float hitDistance;
+
+                if (isTransparentPickTerrain(terrainType)) {
+                    hitDistance = intersectRayWithTopFace(near, direction, worldX, worldZ);
+                } else {
+                    hitDistance = intersectRayWithBox(near, direction, worldX, -0.5f, worldZ, worldX + 1f, 0.5f,
+                            worldZ + 1f);
+                }
+
+                if (hitDistance >= 0f && hitDistance < nearestHit) {
+                    nearestHit = hitDistance;
+                    pickedX = x;
+                    pickedZ = z;
+                }
+            }
+        }
+
+        if (pickedX >= 0) {
+            System.out.printf("Picked block: (%d, %d, %d)%n", pickedX, layerY, pickedZ);
+        }
+    }
+
+    private static boolean isTransparentPickTerrain(int terrainType) {
+        return terrainType == MapImageLoader.AIR || terrainType == MapImageLoader.WATER
+                || terrainType == MapImageLoader.MAGMA;
+    }
+
+    private static float intersectRayWithTopFace(Vector3f origin, Vector3f direction, float x, float z) {
+        if (Math.abs(direction.y) < 1e-6f) {
+            return -1f;
+        }
+
+        float distance = (0.5f - origin.y) / direction.y;
+        if (distance < 0f) {
+            return -1f;
+        }
+
+        float hitX = origin.x + direction.x * distance;
+        float hitZ = origin.z + direction.z * distance;
+
+        return hitX >= x && hitX < x + 1f && hitZ >= z && hitZ < z + 1f ? distance : -1f;
+    }
+
+    private static float intersectRayWithBox(Vector3f origin, Vector3f direction, float minX, float minY, float minZ,
+            float maxX, float maxY, float maxZ) {
+
+        float tMin = Float.NEGATIVE_INFINITY;
+        float tMax = Float.POSITIVE_INFINITY;
+
+        float[] origins = { origin.x, origin.y, origin.z };
+        float[] directions = { direction.x, direction.y, direction.z };
+        float[] mins = { minX, minY, minZ };
+        float[] maxs = { maxX, maxY, maxZ };
+
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(directions[axis]) < 1e-6f) {
+                if (origins[axis] < mins[axis] || origins[axis] > maxs[axis]) {
+                    return -1f;
+                }
+                continue;
+            }
+
+            float t1 = (mins[axis] - origins[axis]) / directions[axis];
+            float t2 = (maxs[axis] - origins[axis]) / directions[axis];
+
+            tMin = Math.max(tMin, Math.min(t1, t2));
+            tMax = Math.min(tMax, Math.max(t1, t2));
+
+            if (tMax < tMin) {
+                return -1f;
+            }
+        }
+
+        if (tMax < 0f) {
+            return -1f;
+        }
+
+        return tMin >= 0f ? tMin : tMax;
+    }
+
 }
