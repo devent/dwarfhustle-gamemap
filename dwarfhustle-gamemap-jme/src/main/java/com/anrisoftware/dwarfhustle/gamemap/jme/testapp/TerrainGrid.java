@@ -122,6 +122,9 @@ public class TerrainGrid {
         int chunkEndX = Math.min(chunkX + chunkWidth, map.width);
         int chunkEndZ = Math.min(chunkZ + chunkHeight, map.height);
 
+        Map<Integer, List<Vector3f>> waterVertsByType = new HashMap<>();
+        Map<Integer, List<Integer>> waterIndicesByType = new HashMap<>();
+
         Map<Integer, List<Vector3f>> transparentVertsByType = new HashMap<>();
         Map<Integer, List<Integer>> transparentIndicesByType = new HashMap<>();
 
@@ -147,8 +150,13 @@ public class TerrainGrid {
                 }
 
                 if (isTransparentTerrain(terrainType)) {
-                    appendTransparentTopFace(transparentVertsByType, transparentIndicesByType, x - chunkX, z - chunkZ,
-                            -belowCurrentLayer, terrainType);
+                    if (terrainType == MapImageLoader.WATER) {
+                        appendTransparentTopFace(waterVertsByType, waterIndicesByType, x - chunkX, z - chunkZ,
+                                -belowCurrentLayer, terrainType);
+                    } else if (isTransparentTerrain(terrainType)) {
+                        appendTransparentTopFace(transparentVertsByType, transparentIndicesByType, x - chunkX,
+                                z - chunkZ, -belowCurrentLayer, terrainType);
+                    }
                 } else {
                     OpaqueMeshData meshData = opaqueByType.computeIfAbsent(terrainType,
                             ignored -> new OpaqueMeshData());
@@ -184,21 +192,29 @@ public class TerrainGrid {
             chunk.opaqueNode.attachChild(geometry);
         }
 
+        for (Map.Entry<Integer, List<Vector3f>> entry : waterVertsByType.entrySet()) {
+            int type = entry.getKey();
+            List<Vector3f> verts = entry.getValue();
+            List<Integer> indices = waterIndicesByType.get(type);
+
+            Geometry geometry = buildTransparentChunkGeometry("water_" + chunkX + "_" + chunkZ + "_" + renderLayer,
+                    verts, indices, terrainColorForType(type));
+
+            geometry.setUserData("terrainType", type);
+            chunk.waterNode.attachChild(geometry);
+        }
+
         for (Map.Entry<Integer, List<Vector3f>> entry : transparentVertsByType.entrySet()) {
             int type = entry.getKey();
             List<Vector3f> verts = entry.getValue();
             List<Integer> indices = transparentIndicesByType.get(type);
 
-            if (verts == null || indices == null || verts.isEmpty()) {
-                continue;
-            }
+            Geometry geometry = buildTransparentChunkGeometry(
+                    "transparent_" + type + "_" + chunkX + "_" + chunkZ + "_" + renderLayer, verts, indices,
+                    terrainColorForType(type));
+            geometry.setUserData("terrainType", type);
 
-            ColorRGBA color = terrainColorForType(type);
-
-            Geometry transparentMesh = buildTransparentChunkGeometry(
-                    "transparent_" + type + "_" + chunkX + "_" + chunkZ + "_" + renderLayer, verts, indices, color);
-
-            chunk.transparentNode.attachChild(transparentMesh);
+            chunk.transparentNode.attachChild(geometry);
         }
 
         return chunk;
@@ -212,18 +228,6 @@ public class TerrainGrid {
             }
         }
         return MapImageLoader.VACUUM;
-    }
-
-    private boolean isHiddenByHigherTransparentSurface(MapImageLoader.MapData map, int x, int z, int renderLayer,
-            int currentLayer) {
-        for (int y = renderLayer - 1; y >= currentLayer; y--) {
-            int aboveType = map.getTerrainType(x, z, y);
-            if (aboveType == MapImageLoader.VACUUM) {
-                continue;
-            }
-            return isGasTerrain(aboveType);
-        }
-        return false;
     }
 
     private boolean isVisibleForLayer(int terrainType, int aboveType) {
