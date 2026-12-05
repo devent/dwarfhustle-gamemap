@@ -10,18 +10,32 @@ import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.material.RenderState.BlendMode;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Plane;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.util.BufferUtils;
+import com.jme3.water.SimpleWaterProcessor;
 
+import lombok.Data;
+import lombok.ToString;
+
+@ToString(onlyExplicitlyIncluded = true)
 public class TerrainGrid {
 
+    @Data
+    private static final class LiquidProcessorKey {
+        private final int terrainType;
+        private final int depth;
+    }
+
     public static final int CHUNK_SIZE = 32;
-    private static final int MAX_BELOW_LAYERS = 20;
+    private static final int MAX_BELOW_LAYERS = 1;
     private static final float DARKEN_STEP = 20.0f;
 
     private int cachedLayer = Integer.MIN_VALUE;
@@ -29,12 +43,21 @@ public class TerrainGrid {
     private final AssetManager assetManager;
     private final Node root = new Node("terrainGrid");
 
+    @ToString.Include
     private final int width;
+
+    @ToString.Include
     private final int height;
+
+    @ToString.Include
     private final int depth;
 
     private final Map<String, Material> materials = new HashMap<>();
     private final Map<String, TerrainChunk> chunkCache = new HashMap<>();
+
+    private ViewPort liquidViewPort;
+    private Spatial reflectionScene;
+    private final Map<LiquidProcessorKey, SimpleWaterProcessor> liquidProcessors = new HashMap<>();
 
     public TerrainGrid(AssetManager assetManager, int width, int height, int depth) {
         this.assetManager = assetManager;
@@ -122,11 +145,11 @@ public class TerrainGrid {
         int chunkEndX = Math.min(chunkX + chunkWidth, map.width);
         int chunkEndZ = Math.min(chunkZ + chunkHeight, map.height);
 
-        Map<Integer, List<Vector3f>> waterVertsByType = new HashMap<>();
-        Map<Integer, List<Integer>> waterIndicesByType = new HashMap<>();
+        Map<Integer, List<Vector3f>> surfaceVertsByType = new HashMap<>();
+        Map<Integer, List<Integer>> surfaceIndicesByType = new HashMap<>();
 
-        Map<Integer, List<Vector3f>> transparentVertsByType = new HashMap<>();
-        Map<Integer, List<Integer>> transparentIndicesByType = new HashMap<>();
+        Map<Integer, List<Vector3f>> liquidEffectVertsByType = new HashMap<>();
+        Map<Integer, List<Integer>> liquidEffectIndicesByType = new HashMap<>();
 
         int belowCurrentLayer = Math.max(0, renderLayer - currentLayer);
 
@@ -150,12 +173,12 @@ public class TerrainGrid {
                 }
 
                 if (isTransparentTerrain(terrainType)) {
-                    if (terrainType == MapImageLoader.WATER) {
-                        appendTransparentTopFace(waterVertsByType, waterIndicesByType, x - chunkX, z - chunkZ,
-                                -belowCurrentLayer, terrainType);
-                    } else if (isTransparentTerrain(terrainType)) {
-                        appendTransparentTopFace(transparentVertsByType, transparentIndicesByType, x - chunkX,
-                                z - chunkZ, -belowCurrentLayer, terrainType);
+                    appendTransparentTopFace(surfaceVertsByType, surfaceIndicesByType, x - chunkX, z - chunkZ,
+                            -belowCurrentLayer, terrainType, 0f);
+
+                    if (terrainType == MapImageLoader.WATER || terrainType == MapImageLoader.MAGMA) {
+                        appendTransparentTopFace(liquidEffectVertsByType, liquidEffectIndicesByType, x - chunkX,
+                                z - chunkZ, -belowCurrentLayer, terrainType, 0.01f);
                     }
                 } else {
                     OpaqueMeshData meshData = opaqueByType.computeIfAbsent(terrainType,
@@ -192,29 +215,28 @@ public class TerrainGrid {
             chunk.opaqueNode.attachChild(geometry);
         }
 
-        for (Map.Entry<Integer, List<Vector3f>> entry : waterVertsByType.entrySet()) {
+        for (Map.Entry<Integer, List<Vector3f>> entry : surfaceVertsByType.entrySet()) {
             int type = entry.getKey();
             List<Vector3f> verts = entry.getValue();
-            List<Integer> indices = waterIndicesByType.get(type);
+            List<Integer> indices = surfaceIndicesByType.get(type);
 
-            Geometry geometry = buildTransparentChunkGeometry("water_" + chunkX + "_" + chunkZ + "_" + renderLayer,
-                    verts, indices, terrainColorForType(type));
+            Geometry surface = buildSurfaceGeometry("surface_" + type + "_" + chunkX + "_" + chunkZ + "_" + renderLayer,
+                    verts, indices, createTransparentSurfaceMaterial(terrainColorForType(type)));
 
-            geometry.setUserData("terrainType", type);
-            chunk.waterNode.attachChild(geometry);
+            chunk.transparentNode.attachChild(surface);
         }
 
-        for (Map.Entry<Integer, List<Vector3f>> entry : transparentVertsByType.entrySet()) {
+        for (Map.Entry<Integer, List<Vector3f>> entry : liquidEffectVertsByType.entrySet()) {
             int type = entry.getKey();
             List<Vector3f> verts = entry.getValue();
-            List<Integer> indices = transparentIndicesByType.get(type);
+            List<Integer> indices = liquidEffectIndicesByType.get(type);
 
-            Geometry geometry = buildTransparentChunkGeometry(
-                    "transparent_" + type + "_" + chunkX + "_" + chunkZ + "_" + renderLayer, verts, indices,
-                    terrainColorForType(type));
-            geometry.setUserData("terrainType", type);
+            Geometry effect = new Geometry("liquid_effect_" + type + "_" + chunkX + "_" + chunkZ + "_" + renderLayer,
+                    createSurfaceMesh(verts, indices));
 
-            chunk.transparentNode.attachChild(geometry);
+            effect.setMaterial(getLiquidProcessor(type, belowCurrentLayer).getMaterial());
+            effect.setQueueBucket(RenderQueue.Bucket.Transparent);
+            chunk.liquidNode.attachChild(effect);
         }
 
         return chunk;
@@ -257,71 +279,90 @@ public class TerrainGrid {
         return !isSolid(aboveType);
     }
 
-    private void appendTransparentTopFace(Map<Integer, List<Vector3f>> transparentVertsByType,
-            Map<Integer, List<Integer>> transparentIndicesByType, float localX, float localZ, float worldY,
-            int terrainType) {
-        List<Vector3f> verts = transparentVertsByType.computeIfAbsent(terrainType, t -> new ArrayList<>());
-        List<Integer> indices = transparentIndicesByType.computeIfAbsent(terrainType, t -> new ArrayList<>());
+    private void appendTransparentTopFace(Map<Integer, List<Vector3f>> vertsByType,
+            Map<Integer, List<Integer>> indicesByType, float localX, float localZ, float worldY, int terrainType,
+            float surfaceOffset) {
+        List<Vector3f> verts = vertsByType.computeIfAbsent(terrainType, ignored -> new ArrayList<>());
+        List<Integer> indices = indicesByType.computeIfAbsent(terrainType, ignored -> new ArrayList<>());
 
-        int base = verts.size();
-        float topY = worldY + 0.5f;
-
-        Vector3f a = new Vector3f(localX, topY, localZ);
-        Vector3f b = new Vector3f(localX + 1f, topY, localZ);
-        Vector3f c = new Vector3f(localX + 1f, topY, localZ + 1f);
-        Vector3f d = new Vector3f(localX, topY, localZ + 1f);
-
-        verts.add(a);
-        verts.add(b);
-        verts.add(c);
-        verts.add(d);
-
-        indices.add(base + 0);
-        indices.add(base + 1);
-        indices.add(base + 2);
-
-        indices.add(base + 0);
-        indices.add(base + 2);
-        indices.add(base + 3);
+        appendTransparentTopFace(verts, indices, localX, localZ, worldY, surfaceOffset);
     }
 
-    private Geometry buildTransparentChunkGeometry(String name, List<Vector3f> verts, List<Integer> indices,
-            ColorRGBA color) {
+    private void appendTransparentTopFace(List<Vector3f> verts, List<Integer> indices, float localX, float localZ,
+            float worldY, float surfaceOffset) {
+
+        int base = verts.size();
+        float topY = worldY + 0.5f + surfaceOffset;
+
+        verts.add(new Vector3f(localX, topY, localZ));
+        verts.add(new Vector3f(localX + 1, topY, localZ));
+        verts.add(new Vector3f(localX + 1, topY, localZ + 1));
+        verts.add(new Vector3f(localX, topY, localZ + 1));
+
+        // Upward-facing winding.
+        indices.add(base);
+        indices.add(base + 2);
+        indices.add(base + 1);
+        indices.add(base);
+        indices.add(base + 3);
+        indices.add(base + 2);
+    }
+
+    private Material createTransparentSurfaceMaterial(ColorRGBA color) {
+        Material material = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        material.setColor("Color", color);
+
+        material.getAdditionalRenderState().setBlendMode(BlendMode.Alpha);
+        material.getAdditionalRenderState().setDepthTest(true);
+        material.getAdditionalRenderState().setDepthWrite(false);
+        material.getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Off);
+
+        return material;
+    }
+
+    private Geometry buildSurfaceGeometry(String name, List<Vector3f> verts, List<Integer> indices, Material material) {
+        Mesh mesh = createSurfaceMesh(verts, indices);
+        Geometry geometry = new Geometry(name, mesh);
+        geometry.setMaterial(material);
+        geometry.setQueueBucket(RenderQueue.Bucket.Transparent);
+        return geometry;
+    }
+
+    private Mesh createSurfaceMesh(List<Vector3f> verts, List<Integer> indices) {
         Mesh mesh = new Mesh();
 
-        float[] pos = new float[verts.size() * 3];
-        int[] idx = new int[indices.size()];
+        float[] positions = new float[verts.size() * 3];
+        float[] normals = new float[verts.size() * 3];
+        float[] texCoords = new float[verts.size() * 2];
+        int[] indexArray = new int[indices.size()];
 
-        int i = 0;
-        for (Vector3f v : verts) {
-            pos[i++] = v.x;
-            pos[i++] = v.y;
-            pos[i++] = v.z;
+        int p = 0;
+        int n = 0;
+        int t = 0;
+        for (Vector3f vertex : verts) {
+            positions[p++] = vertex.x;
+            positions[p++] = vertex.y;
+            positions[p++] = vertex.z;
+
+            normals[n++] = 0f;
+            normals[n++] = 1f;
+            normals[n++] = 0f;
+
+            texCoords[t++] = vertex.x;
+            texCoords[t++] = vertex.z;
         }
 
-        i = 0;
-        for (Integer value : indices) {
-            idx[i++] = value;
+        for (int i = 0; i < indices.size(); i++) {
+            indexArray[i] = indices.get(i);
         }
 
-        mesh.setBuffer(VertexBuffer.Type.Position, 3, BufferUtils.createFloatBuffer(pos));
-        mesh.setBuffer(VertexBuffer.Type.Index, 1, BufferUtils.createIntBuffer(idx));
+        mesh.setBuffer(VertexBuffer.Type.Position, 3, BufferUtils.createFloatBuffer(positions));
+        mesh.setBuffer(VertexBuffer.Type.Normal, 3, BufferUtils.createFloatBuffer(normals));
+        mesh.setBuffer(VertexBuffer.Type.TexCoord, 2, BufferUtils.createFloatBuffer(texCoords));
+        mesh.setBuffer(VertexBuffer.Type.Index, 1, BufferUtils.createIntBuffer(indexArray));
         mesh.updateBound();
 
-        Geometry g = new Geometry(name, mesh);
-        g.setLocalTranslation(0, 0.0f, 0);
-
-        Material mat = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        mat.setColor("Color", color);
-        mat.getAdditionalRenderState().setBlendMode(BlendMode.Alpha);
-        mat.getAdditionalRenderState().setDepthWrite(false);
-        mat.getAdditionalRenderState().setDepthTest(true);
-        mat.getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Off);
-
-        g.setQueueBucket(RenderQueue.Bucket.Transparent);
-        g.setMaterial(mat);
-
-        return g;
+        return mesh;
     }
 
     private Material getMaterialForTerrainType(int terrainType, int belowCurrentLayer) {
@@ -382,7 +423,7 @@ public class TerrainGrid {
         case MapImageLoader.VACUUM:
             return ColorRGBA.Black;
         case MapImageLoader.AIR:
-            return new ColorRGBA(200.2f / 255f, 200.6f / 255f, 255f / 255f, 0.5f);
+            return new ColorRGBA(200.2f / 255f, 200.6f / 255f, 255f / 255f, 0.0f);
         case MapImageLoader.WATER:
             return new ColorRGBA(0f, 0f, 1f, 0.55f);
         case MapImageLoader.SAND:
@@ -460,4 +501,45 @@ public class TerrainGrid {
         }
     }
 
+    public void configureWater(ViewPort viewPort, Spatial reflectionScene) {
+        this.liquidViewPort = viewPort;
+        this.reflectionScene = reflectionScene;
+    }
+
+    public void clearWaterProcessors() {
+        if (liquidViewPort != null) {
+            for (SimpleWaterProcessor processor : liquidProcessors.values()) {
+                liquidViewPort.removeProcessor(processor);
+            }
+        }
+        liquidProcessors.clear();
+    }
+
+    private SimpleWaterProcessor getLiquidProcessor(int terrainType, int depth) {
+        if (liquidViewPort == null || reflectionScene == null) {
+            throw new IllegalStateException("Call configureWater() before building liquid geometry.");
+        }
+
+        LiquidProcessorKey key = new LiquidProcessorKey(terrainType, depth);
+        return liquidProcessors.computeIfAbsent(key, ignored -> {
+            SimpleWaterProcessor processor = new SimpleWaterProcessor(assetManager);
+            processor.setReflectionScene(reflectionScene);
+
+            // The effect mesh is 0.01 units above its colored surface.
+            processor.setPlane(new Plane(Vector3f.UNIT_Y, 0.51f - depth));
+
+            if (terrainType == MapImageLoader.WATER) {
+                processor.setWaterColor(new ColorRGBA(0.0f, 0.15f, 0.8f, 1.0f));
+                processor.setWaterTransparency(0.15f);
+                processor.setWaveSpeed(0.03f);
+            } else if (terrainType == MapImageLoader.MAGMA) {
+                processor.setWaterColor(new ColorRGBA(1.0f, 0.12f, 0.0f, 1.0f));
+                processor.setWaterTransparency(0.05f);
+                processor.setWaveSpeed(0.01f);
+            }
+
+            liquidViewPort.addProcessor(processor);
+            return processor;
+        });
+    }
 }

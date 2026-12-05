@@ -11,7 +11,7 @@ public class TerrainChunk {
     public final Node node;
     public final Node opaqueNode;
     public final Node transparentNode;
-    public final Node waterNode;
+    public final Node liquidNode;
     public final int startX;
     public final int startZ;
     public final int width;
@@ -28,14 +28,14 @@ public class TerrainChunk {
         this.node = new Node("chunk_" + chunkX + "_" + chunkZ);
         this.opaqueNode = new Node("chunk_" + chunkX + "_" + chunkZ + "_opaque");
         this.transparentNode = new Node("chunk_" + chunkX + "_" + chunkZ + "_transparent");
-        this.waterNode = new Node("chunk_" + chunkX + "_" + chunkZ + "_water");
+        this.liquidNode = new Node("chunk_" + chunkX + "_" + chunkZ + "_water");
 
         this.opaqueNode.setQueueBucket(Opaque);
         this.transparentNode.setQueueBucket(Transparent);
-        this.waterNode.setQueueBucket(Transparent);
+        this.liquidNode.setQueueBucket(Transparent);
 
         this.node.attachChild(this.opaqueNode);
         this.node.attachChild(this.transparentNode);
-        this.node.attachChild(this.waterNode);
+        this.node.attachChild(this.liquidNode);
     }
 }

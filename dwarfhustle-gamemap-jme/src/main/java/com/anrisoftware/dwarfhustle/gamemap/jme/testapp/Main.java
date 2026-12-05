@@ -136,7 +136,7 @@ public class Main extends SimpleApplication {
     }
 
     private void addLights() {
-        viewPort.setBackgroundColor(ColorRGBA.White);
+        viewPort.setBackgroundColor(ColorRGBA.Black);
         DirectionalLight sun = new DirectionalLight();
         sun.setDirection(new Vector3f(-1f, -2f, -1f).normalizeLocal());
         sun.setColor(ColorRGBA.White);
@@ -329,6 +329,7 @@ public class Main extends SimpleApplication {
         }
 
         terrainGrid = new TerrainGrid(assetManager, mapData.width, mapData.height, mapData.depth);
+        terrainGrid.configureWater(viewPort, rootNode);
         rootNode.attachChild(terrainGrid.getNode());
 
         gridOriginX = 0;
