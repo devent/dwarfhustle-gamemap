@@ -78,16 +78,16 @@ public class App extends SimpleApplication {
         private boolean skipLoad = false;
 
         @Option(names = { "-db-server" }, paramLabel = "DB-SERVER", description = "the database server host")
-        private final String dbServer = "";
+        private String dbServer = "";
 
         @Option(names = { "-db-user" }, paramLabel = "DB-USER", description = "the database user")
-        private final String dbUser = "root";
+        private String dbUser = "root";
 
         @Option(names = { "-db-password" }, paramLabel = "DB-PASSWORD", description = "the database password")
-        private final String dbPassword = "admin";
+        private String dbPassword = "admin";
 
         @Option(names = { "-db-name" }, paramLabel = "DB-NAME", description = "the database name")
-        private final String dbName = "terrain_32_32_32";
+        private String dbName = "terrain_32_32_32";
 
         @Override
         public void run() {
@@ -172,7 +172,6 @@ public class App extends SimpleApplication {
     private void createPanel() {
     }
 
-    @SuppressWarnings("unused")
     private void attachGui(ActorRef<Message> receiver) {
         CompletionStage<AttachGuiFinishedMessage> result = ask(receiver, AttachGuiMessage::new, ofMinutes(1),
                 actor.getActorSystem().scheduler());
@@ -181,7 +180,7 @@ public class App extends SimpleApplication {
                 log.error("AttachGuiMessage", ex);
                 actor.tell(new AppErrorMessage(ex));
             } else if (ret instanceof AttachGuiFinishedMessage rm) {
-                log.debug("AttachGuiMessage {}", ret);
+                log.debug("AttachGuiFinishedMessage {}", ret);
                 inputManager.deleteMapping(INPUT_MAPPING_EXIT);
                 createGameMap();
             }

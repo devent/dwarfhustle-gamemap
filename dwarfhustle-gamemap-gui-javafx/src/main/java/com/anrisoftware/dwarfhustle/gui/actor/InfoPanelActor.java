@@ -27,8 +27,6 @@ import java.util.concurrent.CompletionStage;
 
 import org.eclipse.collections.impl.factory.Maps;
 
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapTileEmptyUnderCursorMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapTileUnderCursorMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.ObservableGameSettings.GameSettings;
 import com.anrisoftware.dwarfhustle.gui.actor.PanelControllerBuild.PanelControllerResult;
 import com.anrisoftware.dwarfhustle.gui.javafx.controllers.InfoPaneController;
@@ -122,37 +120,37 @@ public class InfoPanelActor extends AbstractPaneActor<InfoPaneController> {
         ;
     }
 
-    private Behavior<Message> onMapTileUnderCursor(MapTileUnderCursorMessage m) {
-        // log.debug("onMapTileUnderCursor {}", m);
-        var mt = new MapBlock(1, new GameBlockPos(5, 5, 5));
-        var p = new Person(1);
-        p.setFirstName("Gorbir");
-        p.setLastName("Shatterfeet");
-        runFxThread(() -> {
-            controller.items.clear();
-            // controller.items.add(new MapTileItem(mt));
-            // controller.items.add(new MapTileItem(p));
-            controller.infoPane.setPrefSize(Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
-            controller.infoPane.setVisible(true);
-        });
-        return Behaviors.same();
-    }
+//    private Behavior<Message> onMapTileUnderCursor(MapTileUnderCursorMessage m) {
+//        // log.debug("onMapTileUnderCursor {}", m);
+//        var mt = new MapBlock(1, new GameBlockPos(5, 5, 5));
+//        var p = new Person(1);
+//        p.setFirstName("Gorbir");
+//        p.setLastName("Shatterfeet");
+//        runFxThread(() -> {
+//            controller.items.clear();
+//            // controller.items.add(new MapTileItem(mt));
+//            // controller.items.add(new MapTileItem(p));
+//            controller.infoPane.setPrefSize(Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
+//            controller.infoPane.setVisible(true);
+//        });
+//        return Behaviors.same();
+//    }
 
-    private Behavior<Message> onMapTileEmptyUnderCursor(MapTileEmptyUnderCursorMessage m) {
-        // log.debug("onMapTileEmptyUnderCursor {}", m);
-        runFxThread(() -> {
-            if (controller.items != null) {
-                controller.items.clear();
-            }
-            controller.infoPane.setVisible(false);
-        });
-        return Behaviors.same();
-    }
+//    private Behavior<Message> onMapTileEmptyUnderCursor(MapTileEmptyUnderCursorMessage m) {
+//        // log.debug("onMapTileEmptyUnderCursor {}", m);
+//        runFxThread(() -> {
+//            if (controller.items != null) {
+//                controller.items.clear();
+//            }
+//            controller.infoPane.setVisible(false);
+//        });
+//        return Behaviors.same();
+//    }
 
     private BehaviorBuilder<Message> getDefaultBehavior() {
         return super.getBehaviorAfterAttachGui()//
-                .onMessage(MapTileUnderCursorMessage.class, this::onMapTileUnderCursor)//
-                .onMessage(MapTileEmptyUnderCursorMessage.class, this::onMapTileEmptyUnderCursor)//
+//                .onMessage(MapTileUnderCursorMessage.class, this::onMapTileUnderCursor)//
+//                .onMessage(MapTileEmptyUnderCursorMessage.class, this::onMapTileEmptyUnderCursor)//
         ;
     }
 
