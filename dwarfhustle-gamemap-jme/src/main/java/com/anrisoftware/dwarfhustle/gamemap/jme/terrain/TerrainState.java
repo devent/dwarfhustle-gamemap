@@ -56,41 +56,15 @@ public class TerrainState extends BaseAppState {
     @Inject
     private ViewPort viewPort;
 
-    private final Node terrainNode = new Node("Terrain-Node");
-
-    private final Node ceilingNode = new Node("Ceiling-Node");
-
-    private final Node waterNode = new Node("Water-Node");
-
     private final Node skyNode = new Node("Sky-Node");
-
-    private SimpleWaterProcessor waterProcessor;
 
     private Spatial sky;
 
     private final Vector3f lightDir = new Vector3f(0, 0, -1);
 
-    private Mesh waterMesh;
-
-    private Geometry waterGeo;
-
-    private SimpleWaterProcessor magmaProcessor;
-
-    private Geometry magmaGeo;
-
-    private Mesh magmaMesh;
-
-    private float waterPos;
-
-    private float magmaPos;
-
     @Override
     protected void initialize(Application app) {
         createSky(app.getAssetManager());
-        this.waterProcessor = createWaterProcessor(app.getAssetManager());
-        this.magmaProcessor = createMagmaProcessor(app.getAssetManager());
-        viewPort.addProcessor(waterProcessor);
-        viewPort.addProcessor(magmaProcessor);
     }
 
     private SimpleWaterProcessor createWaterProcessor(AssetManager as) {
@@ -132,63 +106,12 @@ public class TerrainState extends BaseAppState {
 
     @Override
     protected void onEnable() {
-        sceneNode.attachChild(terrainNode);
-        sceneNode.attachChild(ceilingNode);
         sceneNode.attachChild(skyNode);
-        rootNode.attachChild(waterNode);
     }
 
     @Override
     protected void onDisable() {
-        sceneNode.detachChild(terrainNode);
-        sceneNode.detachChild(ceilingNode);
         sceneNode.detachChild(skyNode);
-        rootNode.detachChild(waterNode);
-    }
-
-    public void clearBlockNodes() {
-        terrainNode.detachAllChildren();
-    }
-
-    public void addBlockMesh(Geometry geo) {
-        terrainNode.attachChild(geo);
-    }
-
-    public Node getTerrainNode() {
-        return terrainNode;
-    }
-
-    public Node getWaterNode() {
-        return waterNode;
-    }
-
-    public void clearWaterNodes() {
-        waterNode.detachAllChildren();
-    }
-
-    public void addWaterMesh(Geometry geo) {
-        this.waterGeo = geo;
-        this.waterMesh = geo.getMesh();
-        waterProcessor.setWaterTransparency(100f);
-        waterMesh.scaleTextureCoordinates(new Vector2f(0.25f, 0.25f));
-        geo.setMaterial(waterProcessor.getMaterial());
-        waterNode.attachChild(geo);
-    }
-
-    public void addMagmaMesh(Geometry geo) {
-        this.magmaGeo = geo;
-        this.magmaMesh = geo.getMesh();
-        magmaMesh.scaleTextureCoordinates(new Vector2f(0.5f, 0.5f));
-        geo.setMaterial(magmaProcessor.getMaterial());
-        waterNode.attachChild(geo);
-    }
-
-    public void clearCeilingNodes() {
-        ceilingNode.detachAllChildren();
-    }
-
-    public void addCeilingMesh(Geometry geo) {
-        ceilingNode.attachChild(geo);
     }
 
     public void setLightDir(Vector3f lightDir) {
@@ -197,32 +120,6 @@ public class TerrainState extends BaseAppState {
 
     public void setLightDir(float x, float y, float z) {
         this.lightDir.set(x, y, z);
-        waterProcessor.setLightPosition(lightDir);
-        magmaProcessor.setLightPosition(lightDir);
-    }
-
-    public void setWaterPos(float z) {
-        if (waterPos != z) {
-            this.waterPos = z;
-            var tmp = TempVars.get();
-            tmp.vect1.x = 0;
-            tmp.vect1.y = 0;
-            tmp.vect1.z = z;
-            waterProcessor.setPlane(tmp.vect1, Vector3f.UNIT_Z);
-            tmp.release();
-        }
-    }
-
-    public void setMagmaPos(float z) {
-        if (magmaPos != z) {
-            this.magmaPos = z;
-            var tmp = TempVars.get();
-            tmp.vect1.x = 0;
-            tmp.vect1.y = 0;
-            tmp.vect1.z = z;
-            magmaProcessor.setPlane(new Plane(Vector3f.UNIT_Z, tmp.vect1.dot(Vector3f.UNIT_Z)));
-            tmp.release();
-        }
     }
 
 }

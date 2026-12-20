@@ -19,7 +19,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.objectsmodel;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
-import static com.anrisoftware.dwarfhustle.model.db.cache.MapObject.getMapObject;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
@@ -52,6 +52,7 @@ import com.anrisoftware.dwarfhustle.model.api.objects.GameMapObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.IdsObjectsProvider.IdsObjects;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeObject;
+import com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
 import com.anrisoftware.dwarfhustle.model.api.vegetations.KnowledgeTree;
@@ -61,7 +62,6 @@ import com.anrisoftware.dwarfhustle.model.api.vegetations.Tree;
 import com.anrisoftware.dwarfhustle.model.api.vegetations.TreeSapling;
 import com.anrisoftware.dwarfhustle.model.api.vegetations.Vegetation;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapObject;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.evrete.AskKnowledge;
@@ -338,7 +338,7 @@ public class ObjectsModelActor {
             }
         }
 
-        private void updateObject(MapObject mo, long id, int type) {
+        private void updateObject(MapBlockObjects mo, long id, int type) {
             final GameMapObject object = is.og.get(type, id);
             final var oid = object.getOid();
             final var k = is.kg.get(oid);
@@ -354,7 +354,7 @@ public class ObjectsModelActor {
         }
 
         @SneakyThrows
-        private void runTreeSapling(MapObject mo, KnowledgeObject kv, Vegetation v) {
+        private void runTreeSapling(MapBlockObjects mo, KnowledgeObject kv, Vegetation v) {
             final var kvv = (KnowledgeTreeSapling) kv.getAsType();
             v.setGrowth(v.getGrowth() + kvv.getGrowingSpeed());
             is.os.set(v.getObjectType(), v);

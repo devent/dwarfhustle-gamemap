@@ -17,6 +17,9 @@
  */
 package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 
+import static java.util.Optional.ofNullable;
+
+import java.util.Optional;
 import java.util.function.Consumer;
 
 import org.eclipse.collections.api.factory.primitive.LongObjectMaps;
@@ -24,6 +27,7 @@ import org.eclipse.collections.api.map.primitive.MutableLongObjectMap;
 import org.eclipse.collections.impl.map.mutable.primitive.SynchronizedLongObjectMap;
 
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.AssetCacheObject;
+import com.anrisoftware.dwarfhustle.gamemap.model.resources.AssetCacheObject.PlaceholderAssetCacheObject;
 import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameObject;
@@ -132,8 +136,9 @@ public abstract class AbstractAssetsCacheActor implements ObjectsGetter {
     @SuppressWarnings("unchecked")
     protected void handleCacheMiss(@SuppressWarnings("rawtypes") CacheGetMessage m) {
         context.getSelf().tell(new CacheRetrieveFromBackendMessage(m, go -> {
-            cache.put(m.key, (AssetCacheObject) go);
-            m.replyTo.tell(new CacheGetSuccessMessage<>(m, go));
+            var ao = (AssetCacheObject) go.orElseThrow();
+            cache.put(m.key, ao);
+            m.replyTo.tell(new CacheGetSuccessMessage<>(m, ao));
         }));
     }
 
@@ -201,7 +206,7 @@ public abstract class AbstractAssetsCacheActor implements ObjectsGetter {
     /**
      * Retrieves the value from the backend.
      */
-    protected abstract void retrieveValueFromBackend(CacheGetMessage<?> m, Consumer<GameObject> consumer);
+    protected abstract void retrieveValueFromBackend(CacheGetMessage<?> m, Consumer<Optional<GameObject>> consumer);
 
     /**
      * Returns the value from the backend.
@@ -214,12 +219,13 @@ public abstract class AbstractAssetsCacheActor implements ObjectsGetter {
      */
     @SuppressWarnings("unchecked")
     @Override
-    public <T extends GameObject> T get(int type, long key) {
-        return (T) cache.getIfAbsentPut(key, () -> supplyValue(type, key));
+    public <T extends GameObject> Optional<T> get(int type, long key) {
+        return ofNullable((T) cache.getIfAbsentPut(key,
+                () -> supplyValue(type, key).orElse(PlaceholderAssetCacheObject.INSTANCE)));
     }
 
-    private AssetCacheObject supplyValue(int type, Object key) {
-        return getValueFromBackend(type, key);
+    private Optional<AssetCacheObject> supplyValue(int type, Object key) {
+        return ofNullable(getValueFromBackend(type, key));
     }
 
 }

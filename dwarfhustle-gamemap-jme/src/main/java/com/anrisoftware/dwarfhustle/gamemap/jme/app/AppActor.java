@@ -50,9 +50,11 @@ import com.anrisoftware.dwarfhustle.model.db.cache.CacheGetMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage.CacheErrorMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
+import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeResponseMessage;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeResponseMessage.KnowledgeResponseErrorMessage;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeResponseMessage.KnowledgeResponseSuccessMessage;
+import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.PowerLoomKnowledgeActor;
 import com.google.inject.Injector;
 import com.google.inject.assistedinject.Assisted;
 import com.jme3.app.Application;
@@ -198,6 +200,15 @@ public class AppActor {
     }
 
     private static void createObjectsCache(Injector injector, ActorSystemProvider actor) {
+        var task = StoredObjectsJcsCacheActor.create(injector, ACTOR_TIMEOUT,
+                actor.getObjectGetterAsync(StoredObjectsJcsCacheActor.ID));
+        task.whenComplete((ret, ex) -> {
+            if (ex != null) {
+                log.error("ObjectsJcsCacheActor.create", ex);
+            } else {
+                log.debug("ObjectsJcsCacheActor created");
+            }
+        });
     }
 
     private static void createMaterialAssetsCacheActor(Injector injector, ActorSystemProvider actor) {
@@ -226,10 +237,29 @@ public class AppActor {
     }
 
     private static void createPowerLoom(Injector injector, ActorSystemProvider actor) {
+        PowerLoomKnowledgeActor.create(injector, ACTOR_TIMEOUT, actor.getActorAsync(KnowledgeJcsCacheActor.ID))
+                .whenComplete((ret, ex) -> {
+                    if (ex != null) {
+                        log.error("PowerLoomKnowledgeActor.create", ex);
+                        actor.tell(new AppErrorMessage(ex));
+                    } else {
+                        log.debug("PowerLoomKnowledgeActor created");
+                        createKnowledgeCache(injector, actor, ret);
+                    }
+                });
     }
 
     private static void createKnowledgeCache(Injector injector, ActorSystemProvider actor,
             ActorRef<Message> powerLoom) {
+        KnowledgeJcsCacheActor.create(injector, ACTOR_TIMEOUT, actor.getObjectGetterAsync(PowerLoomKnowledgeActor.ID))
+                .whenComplete((ret, ex) -> {
+                    if (ex != null) {
+                        log.error("KnowledgeJcsCacheActor.create", ex);
+                        actor.tell(new AppErrorMessage(ex));
+                    } else {
+                        log.debug("KnowledgeJcsCacheActor created");
+                    }
+                });
     }
 
     private static void createConsole(Injector injector, ActorSystemProvider actor) {

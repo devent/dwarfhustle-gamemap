@@ -18,7 +18,7 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcIndex;
-import static com.anrisoftware.dwarfhustle.model.db.cache.MapObject.getMapObject;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -29,11 +29,10 @@ import java.util.concurrent.RecursiveAction;
 
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMapObject;
-import com.anrisoftware.dwarfhustle.model.api.objects.MapChunk;
+import com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapObjectsStorage;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapObject;
 
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
@@ -49,8 +48,6 @@ import lombok.val;
 public class LoadMapObjectsAction extends RecursiveAction {
 
     private static final long serialVersionUID = 1L;
-
-    private final MapChunk root;
 
     private final ObjectsGetter chunks;
 
@@ -120,7 +117,7 @@ public class LoadMapObjectsAction extends RecursiveAction {
         mo.addObject(type, id);
         gm.addFilledBlock((int) cid, index);
         gm.addTypeObject(type, id);
-        ms.set(MapObject.OBJECT_TYPE, mo);
+        ms.set(MapBlockObjects.OBJECT_TYPE, mo);
     }
 
 }

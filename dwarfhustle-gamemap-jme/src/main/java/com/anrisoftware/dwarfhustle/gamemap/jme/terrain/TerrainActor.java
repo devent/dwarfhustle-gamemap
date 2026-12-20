@@ -31,6 +31,8 @@ import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlock.FILLED_POS
 import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlock.HAVE_NATURAL_LIGHT_POS;
 import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockFlags.EMPTY;
 import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.getChunk;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.setMapObject;
 import static com.anrisoftware.dwarfhustle.model.api.objects.PropertiesSet.isProp;
 import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.calcOff;
 import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.getMaterial;
@@ -38,8 +40,6 @@ import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.getOb
 import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.getProp;
 import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.isProp;
 import static com.anrisoftware.dwarfhustle.model.db.buffers.MapChunkBuffer.getNeighborUp;
-import static com.anrisoftware.dwarfhustle.model.db.cache.MapObject.getMapObject;
-import static com.anrisoftware.dwarfhustle.model.db.cache.MapObject.setMapObject;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeIdByName;
 import static java.time.Duration.ofSeconds;
 
@@ -47,38 +47,25 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
-import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.factory.primitive.IntLongMaps;
 import org.eclipse.collections.api.factory.primitive.IntObjectMaps;
-import org.eclipse.collections.api.factory.primitive.LongObjectMaps;
-import org.eclipse.collections.api.list.ImmutableList;
-import org.eclipse.collections.api.list.MutableList;
 import org.eclipse.collections.api.map.primitive.IntLongMap;
 import org.eclipse.collections.api.map.primitive.MutableIntObjectMap;
 import org.eclipse.collections.api.map.primitive.MutableLongObjectMap;
 import org.eclipse.collections.api.multimap.Multimap;
 import org.eclipse.collections.api.multimap.MutableMultimap;
-import org.eclipse.collections.api.set.primitive.LongSet;
 import org.eclipse.collections.api.tuple.primitive.LongIntPair;
 import org.eclipse.collections.impl.factory.Multimaps;
 
 import com.anrisoftware.dwarfhustle.gamemap.jme.app.MaterialAssetsCacheActor;
 import com.anrisoftware.dwarfhustle.gamemap.jme.app.ModelsAssetsCacheActor;
-import com.anrisoftware.dwarfhustle.gamemap.jme.model.CollectChunksUpdate;
-import com.anrisoftware.dwarfhustle.gamemap.jme.model.CollectChunksUpdate.CollectChunksUpdateFactory;
-import com.anrisoftware.dwarfhustle.gamemap.jme.terrain.BlockModelUpdate.BlockModelUpdateFactory;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.AppPausedMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapCursorUpdateMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MouseEnteredGuiMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MouseExitedGuiMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetContinuedSelectingModeMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetMultiBlockSelectingModeMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetSelectedObjectMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetSingleBlockSelectingFinishedMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetSingleBlockSelectingModeMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.StartTerrainForGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
@@ -90,17 +77,16 @@ import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.map.Block;
 import com.anrisoftware.dwarfhustle.model.api.map.KnowledgeBlock;
 import com.anrisoftware.dwarfhustle.model.api.materials.Liquid;
-import com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMapObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapBlock;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapChunk;
+import com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.PropertiesSet;
 import com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapObject;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.PowerLoomKnowledgeActor;
@@ -108,11 +94,6 @@ import com.google.inject.Injector;
 import com.google.inject.assistedinject.Assisted;
 import com.jme3.app.Application;
 import com.jme3.asset.AssetManager;
-import com.jme3.bounding.BoundingBox;
-import com.jme3.math.FastMath;
-import com.jme3.math.Vector3f;
-import com.jme3.renderer.queue.RenderQueue.Bucket;
-import com.jme3.renderer.queue.RenderQueue.ShadowMode;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
@@ -175,7 +156,6 @@ public class TerrainActor {
         public final TerrainState terrainState;
         public final TerrainCameraState cameraState;
         public final TerrainSelectBlockState selectBlockState;
-        public final ChunksBoundingBoxState chunksBoundingBoxState;
         public final TerrainRollState terrainRollState;
         public final ObjectsGetter materials;
         public final ObjectsGetter models;
@@ -239,16 +219,13 @@ public class TerrainActor {
         try {
             final var terrainState = injector.getInstance(TerrainState.class);
             final var cameraState = injector.getInstance(TerrainCameraState.class);
-            final var chunksBoundingBoxState = injector.getInstance(ChunksBoundingBoxState.class);
             final var terrainRollState = injector.getInstance(TerrainRollState.class);
             final var selectBlockState = injector.getInstance(TerrainSelectBlockState.class);
             app.enqueue(() -> {
                 app.getStateManager().attach(terrainState);
                 app.getStateManager().attach(cameraState);
-                app.getStateManager().attach(chunksBoundingBoxState);
                 app.getStateManager().attach(terrainRollState);
                 app.getStateManager().attach(selectBlockState);
-                chunksBoundingBoxState.setEnabled(false);
             });
             final var ma = actor.getObjectGetterAsyncNow(MaterialAssetsCacheActor.ID);
             final var mo = actor.getObjectGetterAsyncNow(ModelsAssetsCacheActor.ID);
@@ -272,8 +249,8 @@ public class TerrainActor {
             k.put(UNKNOWN_MATERIAL, 0xffff);
             k.put(BLOCK_MATERIAL_SELECTED, 0xfffd);
             k.put(BLOCK_MATERIAL_FOCUSED, 0xfffc);
-            return new InitialStateMessage(terrainState, cameraState, selectBlockState, chunksBoundingBoxState,
-                    terrainRollState, ma, mo, k.toImmutable(), cg, og, os, mg, ms);
+            return new InitialStateMessage(terrainState, cameraState, selectBlockState, terrainRollState, ma, mo,
+                    k.toImmutable(), cg, og, os, mg, ms);
         } catch (final Exception ex) {
             return new SetupErrorMessage(ex);
         }
@@ -295,9 +272,6 @@ public class TerrainActor {
     private ActorSystemProvider actor;
 
     @Inject
-    private BlockModelUpdateFactory blockModelUpdateFactory;
-
-    @Inject
     private Application app;
 
     @Inject
@@ -306,28 +280,9 @@ public class TerrainActor {
     @Inject
     private AssetManager assets;
 
-    @Inject
-    private CollectChunksUpdateFactory collectChunksUpdateFactory;
-
     private InitialStateMessage is;
 
-    private MutableList<Geometry> blockNodes;
-
-    private ImmutableList<Geometry> copyBlockNodes;
-
-    private MutableList<Geometry> ceilingNodes;
-
-    private ImmutableList<Geometry> copyCeilingNodes;
-
     private Optional<StartTerrainForGameMapMessage> previousStartTerrainForGameMapMessage = Optional.empty();
-
-    private MutableList<Geometry> waterNodes;
-
-    private ImmutableList<Geometry> copyWaterNodes;
-
-    private MutableList<Geometry> magmaNodes;
-
-    private ImmutableList<Geometry> copyMagmaNodes;
 
     private MutableIntObjectMap<MaterialKey> materialKeys;
 
@@ -335,15 +290,9 @@ public class TerrainActor {
 
     private MutableLongObjectMap<Multimap<MaterialKey, Integer>> materialCeilings;
 
-    private BlockModelUpdate blockModelUpdate;
-
     private long undiscoveredMaterialId;
 
     private boolean hideUndiscovered;
-
-    private long terrainUpdateDuration;
-
-    private CollectChunksUpdate collectChunksUpdate;
 
     private int depthLayers;
 
@@ -360,7 +309,6 @@ public class TerrainActor {
     public Behavior<Message> start(Injector injector) {
         this.materialKeys = IntObjectMaps.mutable.empty();
         this.hideUndiscovered = gs.get().hideUndiscovered.get();
-        this.terrainUpdateDuration = gs.get().terrainUpdateDuration.get().toMillis();
         gs.get().hideUndiscovered.addListener((observable, oldValue, newValue) -> hideUndiscovered = newValue);
         this.depthLayers = gs.get().visibleDepthLayers.get();
         gs.get().visibleDepthLayers.addListener((observable, oldValue, newValue) -> depthLayers = newValue.intValue());
@@ -402,71 +350,11 @@ public class TerrainActor {
      */
     private Behavior<Message> onStartTerrainForGameMap(StartTerrainForGameMapMessage m) {
         log.debug("onStartTerrainForGameMap {}", m);
-        blockNodes = Lists.mutable.empty();
-        ceilingNodes = Lists.mutable.empty();
-        waterNodes = Lists.mutable.empty();
-        magmaNodes = Lists.mutable.empty();
         previousStartTerrainForGameMapMessage = Optional.of(m);
-        materialBlocks = LongObjectMaps.mutable.empty();
-        materialCeilings = LongObjectMaps.mutable.empty();
-        blockModelUpdate = blockModelUpdateFactory.create(is.materials);
-        collectChunksUpdate = collectChunksUpdateFactory.create();
         app.enqueue(() -> {
             final var gm = getGameMap(is.og, m.gm);
             is.selectBlockState.setOnRetrieveChunk(id -> getChunk(is.chunks, id));
             is.selectBlockState.setOnRetrieveMap(() -> getGameMap(is.og, m.gm));
-            is.cameraState.setTerrainBounds(
-                    new BoundingBox(new Vector3f(), gm.getWidth(), gm.getHeight(), gs.get().visibleDepthLayers.get()));
-            is.cameraState.updateCamera(gm.getCameraPos(), gm.getCameraRot(), gm.getCursorZ());
-            is.cameraState.setOnRetrieveMap(() -> getGameMap(is.og, m.gm));
-            is.cameraState.setOnSaveCamera((pos, rot) -> {
-                final var gm0 = getGameMap(is.og, m.gm);
-                gm0.setCameraPos(pos.x, pos.y, pos.z);
-                gm0.setCameraRot(rot.getX(), rot.getY(), rot.getZ(), rot.getW());
-                setGameMap(is.os, gm0);
-            });
-            is.cameraState.setOnSaveZ(cursorZ -> {
-                final var gm0 = getGameMap(is.og, m.gm);
-                gm0.setCursorZ(cursorZ);
-                setGameMap(is.os, gm0);
-                actor.tell(new MapCursorUpdateMessage(gm0.getCursor()));
-            });
-            is.selectBlockState.setOnSaveCursor(c -> {
-                final val gm0 = getGameMap(is.og, m.gm);
-                if (gm0.getCursor().equals(c)) {
-                    return;
-                }
-                gm0.setCursor(c);
-                setGameMap(is.os, gm0);
-                actor.tell(new MapCursorUpdateMessage(c));
-            });
-            is.selectBlockState.setOnSelectSet((s, e) -> {
-                final var gm0 = getGameMap(is.og, m.gm);
-                gm0.clearSelectedBlocks();
-                for (int x = s.getX(); x <= e.getX(); x++) {
-                    for (int y = e.getY(); y <= s.getY(); y++) {
-                        final int index = calcIndex(gm0, x, y, s.getZ());
-                        gm0.addSelectedBlock(index);
-                    }
-                }
-                setGameMap(is.os, gm0);
-                actor.tell(new SetSingleBlockSelectingFinishedMessage());
-            });
-            is.selectBlockState.setOnSelectObject(pos -> {
-                toggleSelectedObject(m.gm, pos);
-            });
-            is.selectBlockState.setOnSelectClear(() -> {
-                val gm0 = getGameMap(is.og, m.gm);
-                gm0.clearSelectedBlocks();
-                setGameMap(is.os, gm0);
-            });
-            is.selectBlockState.setOnAddSelect(pos -> {
-                val gm0 = getGameMap(is.og, m.gm);
-                gm0.addSelectedBlock(pos);
-                System.out.println(pos); // TODO
-                setGameMap(is.os, gm0);
-            });
-            is.selectBlockState.initKeys();
         });
         gs.get().mouseEnteredGui.addListener((o, oldv, newv) -> {
             if (newv) {
@@ -478,38 +366,6 @@ public class TerrainActor {
         timer.startTimerAtFixedRate(UPDATE_TERRAIN_MESSAGE_TIMER_KEY, new UpdateTerrainMessage(m.gm),
                 gs.get().terrainUpdateDuration.get());
         return Behaviors.same();
-    }
-
-    @SneakyThrows
-    private void toggleSelectedObject(long gmid, GameBlockPos pos) {
-        final var gm = getGameMap(is.og, gmid);
-        try (val lock = gm.acquireLockMapObjects()) {
-            val index = GameBlockPos.calcIndex(gm, pos);
-            if (!gm.getFilledBlocks().containsKey(index)) {
-                gm.setSelectedObject(0, 0);
-                return;
-            }
-            val mo = MapObject.getMapObject(is.mg, gm, pos);
-            LongSet ids = mo.getOids().keySet();
-            long previousSelected = gm.getSelectedObjectId();
-            boolean selectSet = false;
-            for (final var it = ids.longIterator(); it.hasNext();) {
-                long next = it.next();
-                int type = mo.getOids().get(next);
-                if (type != Block.OBJECT_TYPE && previousSelected != next) {
-                    gm.setSelectedObject(type, next);
-                    setGameMap(is.os, gm);
-                    selectSet = true;
-                    actor.tell(new SetSelectedObjectMessage(gmid, next));
-                    break;
-                }
-            }
-            if (!selectSet) {
-                gm.setSelectedObject(0, 0);
-                setGameMap(is.os, gm);
-                actor.tell(new SetSelectedObjectMessage(gmid, 0));
-            }
-        }
     }
 
     /**
@@ -530,24 +386,11 @@ public class TerrainActor {
         final var root = getChunk(is.chunks, 0);
         final var gm = getGameMap(is.og, m.gm);
         final var cz = gm.getCursorZ();
-        clearMaps();
-        collectChunksUpdate.collectChunks(root, cz, cz, depthLayers, gm, this::isBlockVisible, is.chunks,
-                this::putMapBlock);
-        final var bnum = blockModelUpdate.updateModelBlocks(materialBlocks, gm, this::retrieveBlockMesh,
-                (chunk, index, n0x, n0y, n0z, n1x, n1y, n1z, n2x, n2y, n2z) -> FastMath.approximateEquals(n0z, -1.0f),
-                is.chunks, this::putBlockNodes);
-        blockModelUpdate.updateModelBlocks(materialCeilings, gm, this::retrieveCeilingMesh, NormalsPredicate.FALSE,
-                is.chunks, this::putCeilingNodes);
-        renderMeshs(gm);
         final var finishtime = System.currentTimeMillis();
-        log.trace("updateModel done in {} showing {} blocks", finishtime - oldtime, bnum);
+        log.trace("updateModel done in {} showing {} blocks", finishtime - oldtime, 0);
     }
 
     private void clearMaps() {
-        blockNodes.clear();
-        ceilingNodes.clear();
-        waterNodes.clear();
-        magmaNodes.clear();
         for (final var pair : materialBlocks.keyValuesView()) {
             final var map = (MutableMultimap<MaterialKey, Integer>) pair.getTwo();
             map.clear();
@@ -714,71 +557,6 @@ public class TerrainActor {
         return ((Geometry) (node.getChild(0))).getMesh();
     }
 
-    private void putBlockNodes(MaterialKey m, Geometry geo) {
-        if (m.transparent) {
-            geo.setShadowMode(ShadowMode.Off);
-            geo.setQueueBucket(Bucket.Translucent);
-        } else {
-            geo.setShadowMode(ShadowMode.Receive);
-        }
-        if (m.isMaterial(is.knowledges.get(BLOCK_MATERIAL_WATER))) {
-            waterNodes.add(geo);
-        } else if (m.isMaterial(is.knowledges.get(BLOCK_MATERIAL_MAGMA))) {
-            magmaNodes.add(geo);
-        } else {
-            blockNodes.add(geo);
-        }
-    }
-
-    private void putCeilingNodes(MaterialKey material, Geometry geo) {
-        geo.setShadowMode(ShadowMode.Off);
-        ceilingNodes.add(geo);
-    }
-
-    @SneakyThrows
-    private void renderMeshs(GameMap gm) {
-        copyBlockNodes = Lists.immutable.ofAll(blockNodes);
-        copyCeilingNodes = Lists.immutable.ofAll(ceilingNodes);
-        copyWaterNodes = Lists.immutable.ofAll(waterNodes);
-        copyMagmaNodes = Lists.immutable.ofAll(magmaNodes);
-        var task = app.enqueue(() -> {
-            renderMeshsOnRenderingThread(gm);
-            return true;
-        });
-        try {
-            task.get(terrainUpdateDuration, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            // log.warn("renderMeshs timeout");
-            return;
-        } catch (InterruptedException e) {
-            log.error("renderMeshs interrupted", e);
-        } catch (ExecutionException e) {
-            throw e.getCause();
-        }
-    }
-
-    private boolean renderMeshsOnRenderingThread(GameMap gm) {
-        is.terrainState.setLightDir(gm.getSunPos()[0], gm.getSunPos()[1], gm.getSunPos()[2]);
-        is.terrainState.clearBlockNodes();
-        is.terrainState.clearCeilingNodes();
-        is.terrainState.clearWaterNodes();
-        for (final var geo : copyBlockNodes) {
-            is.terrainState.addBlockMesh(geo);
-        }
-        for (final var geo : copyCeilingNodes) {
-            is.terrainState.addCeilingMesh(geo);
-        }
-        for (final var geo : copyWaterNodes) {
-            is.terrainState.addWaterMesh(geo);
-            is.terrainState.setWaterPos(geo.getModelBound().getCenter().z);
-        }
-        for (final var geo : copyMagmaNodes) {
-            is.terrainState.addMagmaMesh(geo);
-            is.terrainState.setMagmaPos(geo.getModelBound().getCenter().z);
-        }
-        return true;
-    }
-
     /**
      * <ul>
      * <li>
@@ -822,7 +600,7 @@ public class TerrainActor {
                 if (mo.isEmpty()) {
                     gm.removeFilledBlock(mo.getCid(), mo.getIndex());
                     setGameMap(is.os, gm);
-                    is.ms.remove(MapObject.OBJECT_TYPE, mo);
+                    is.ms.remove(MapBlockObjects.OBJECT_TYPE, mo);
                 }
             }
             block.setPos(m.cursor);

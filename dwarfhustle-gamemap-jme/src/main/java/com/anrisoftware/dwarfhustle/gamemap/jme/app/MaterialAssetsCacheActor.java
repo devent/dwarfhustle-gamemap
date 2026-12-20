@@ -20,6 +20,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
@@ -93,9 +94,9 @@ public class MaterialAssetsCacheActor extends AbstractAssetsCacheActor {
     }
 
     @Override
-    protected void retrieveValueFromBackend(CacheGetMessage<?> m, Consumer<GameObject> consumer) {
-        var to = textures.loadTextureObject((long) m.key);
-        consumer.accept(to);
+    protected void retrieveValueFromBackend(CacheGetMessage<?> m, Consumer<Optional<GameObject>> consumer) {
+        var to = textures.loadTextureObject(m.key);
+        consumer.accept(Optional.of(to));
     }
 
     @Override
@@ -148,5 +149,4 @@ public class MaterialAssetsCacheActor extends AbstractAssetsCacheActor {
                 .onMessage(GetTextureMessage.class, this::onGetTexture)//
         ;
     }
-
 }

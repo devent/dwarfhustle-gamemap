@@ -20,8 +20,8 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
 import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.getChunk;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
 import static com.anrisoftware.dwarfhustle.model.db.buffers.MapChunkBuffer.findBlock;
-import static com.anrisoftware.dwarfhustle.model.db.cache.MapObject.getMapObject;
 
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;

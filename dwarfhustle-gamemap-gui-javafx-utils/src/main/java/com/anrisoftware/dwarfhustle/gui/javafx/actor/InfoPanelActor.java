@@ -21,8 +21,8 @@ import static com.anrisoftware.dwarfhustle.gui.javafx.actor.AdditionalCss.ADDITI
 import static com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil.runFxThread;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
 import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.getChunk;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
 import static com.anrisoftware.dwarfhustle.model.db.buffers.MapChunkBuffer.findBlock;
-import static com.anrisoftware.dwarfhustle.model.db.cache.MapObject.getMapObject;
 
 import java.awt.MouseInfo;
 import java.time.Duration;

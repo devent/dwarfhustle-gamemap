@@ -20,6 +20,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
@@ -90,9 +91,9 @@ public class ModelsAssetsCacheActor extends AbstractAssetsCacheActor {
     }
 
     @Override
-    protected void retrieveValueFromBackend(CacheGetMessage<?> m, Consumer<GameObject> consumer) {
+    protected void retrieveValueFromBackend(CacheGetMessage<?> m, Consumer<Optional<GameObject>> consumer) {
         var to = models.loadModelObject(m.key);
-        consumer.accept(to);
+        consumer.accept(Optional.of(to));
     }
 
     @Override

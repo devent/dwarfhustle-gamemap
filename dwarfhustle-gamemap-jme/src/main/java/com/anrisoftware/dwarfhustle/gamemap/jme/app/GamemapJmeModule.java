@@ -30,16 +30,22 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Node;
 
 import jakarta.inject.Named;
-import lombok.RequiredArgsConstructor;
 
 /**
  *
  * @author Erwin Müller, {@code <erwin@muellerpublic.de>}
  */
-@RequiredArgsConstructor
 public class GamemapJmeModule extends AbstractModule {
 
     private final SimpleApplication owner;
+
+    private final Node sceneNode;
+
+    public GamemapJmeModule(SimpleApplication owner) {
+        this.owner = owner;
+        this.sceneNode = new Node("sceneNode");
+        owner.getRootNode().attachChild(sceneNode);
+    }
 
     @Override
     protected void configure() {
@@ -60,6 +66,12 @@ public class GamemapJmeModule extends AbstractModule {
     }
 
     @Provides
+    @Named("sceneNode")
+    public Node getSceneNode() {
+        return sceneNode;
+    }
+
+    @Provides
     public InputManager getInputManager() {
         return owner.getInputManager();
     }
@@ -72,11 +84,6 @@ public class GamemapJmeModule extends AbstractModule {
     @Provides
     public Camera getCamera() {
         return owner.getCamera();
-    }
-
-    @Provides
-    public com.jme3.opencl.Context getOpenCLContext() {
-        return owner.getContext().getOpenCLContext();
     }
 
     @Provides

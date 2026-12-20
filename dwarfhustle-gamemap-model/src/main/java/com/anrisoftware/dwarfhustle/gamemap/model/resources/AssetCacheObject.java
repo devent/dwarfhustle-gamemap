@@ -35,6 +35,28 @@ import lombok.ToString;
 @Data
 public abstract class AssetCacheObject extends GameObject {
 
+    /**
+     * Placeholder if no asset was found.
+     */
+    public static class PlaceholderAssetCacheObject extends AssetCacheObject {
+
+        /**
+         * Reserved object type for the placeholder sentinel.
+         */
+        public static final int OBJECT_TYPE = "dwarfhustle_PlaceholderAssetCacheObject".hashCode();
+
+        /**
+         * The canonical placeholder instance.
+         */
+        public static final AssetCacheObject INSTANCE = new PlaceholderAssetCacheObject();
+
+        @Override
+        public int getObjectType() {
+            return OBJECT_TYPE;
+        }
+
+    }
+
     public AssetCacheObject(byte[] idbuf) {
         super(idbuf);
     }

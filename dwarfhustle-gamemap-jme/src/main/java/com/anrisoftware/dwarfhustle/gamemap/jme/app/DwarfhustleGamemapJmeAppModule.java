@@ -17,6 +17,7 @@
  */
 package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 
+import com.anrisoftware.dwarfhustle.gamemap.jme.app.AppActor.AppActorFactory;
 import com.anrisoftware.dwarfhustle.gamemap.jme.app.GameTickActor.GameTickActorFactory;
 import com.anrisoftware.dwarfhustle.gamemap.jme.app.GameTimeActor.GameTimeActorFactory;
 import com.anrisoftware.dwarfhustle.gamemap.jme.app.MaterialAssetsCacheActor.MaterialAssetsJcsCacheActorFactory;
@@ -33,8 +34,7 @@ public class DwarfhustleGamemapJmeAppModule extends AbstractModule {
 
     @Override
     protected void configure() {
-        // install(new FactoryModuleBuilder().implement(AppActor.class,
-        // AppActor.class).build(AppActorFactory.class));
+        install(new FactoryModuleBuilder().implement(AppActor.class, AppActor.class).build(AppActorFactory.class));
         install(new FactoryModuleBuilder().implement(MaterialAssetsCacheActor.class, MaterialAssetsCacheActor.class)
                 .build(MaterialAssetsJcsCacheActorFactory.class));
         install(new FactoryModuleBuilder().implement(ModelsAssetsCacheActor.class, ModelsAssetsCacheActor.class)
