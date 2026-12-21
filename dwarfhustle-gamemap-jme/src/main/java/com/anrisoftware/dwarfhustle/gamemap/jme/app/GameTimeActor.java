@@ -186,8 +186,8 @@ public class GameTimeActor {
      */
     private Behavior<Message> onGameTick(GameTickMessage m) {
         if (currentMap != -1 && !gs.get().gameTickPaused.get()) {
-            val gm = getGameMap(is.og, currentMap);
-            val wm = getWorldMap(is.og, gm.getWorld());
+            val gm = getGameMap(is.og, currentMap).orElseThrow();
+            val wm = getWorldMap(is.og, gm.getWorld()).orElseThrow();
             wm.setTime(wm.getTime().plus(gs.get().gameSpeedAmountToAddMillis.get(), ChronoUnit.MILLIS));
             is.os.set(WorldMap.OBJECT_TYPE, wm);
         }

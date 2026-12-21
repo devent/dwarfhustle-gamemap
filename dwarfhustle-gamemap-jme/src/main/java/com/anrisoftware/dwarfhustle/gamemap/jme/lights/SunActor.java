@@ -19,6 +19,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.lights;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -33,7 +34,6 @@ import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
 import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
-import com.anrisoftware.dwarfhustle.model.api.objects.WorldMap;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.google.inject.Injector;
 import com.google.inject.assistedinject.Assisted;
@@ -252,8 +252,8 @@ public class SunActor {
     }
 
     private void createSunTaskWorker() {
-        var wm = WorldMap.getWorldMap(is.og, currentWorld);
-        var gm = getGameMap(is.og, currentMap);
+        var wm = getWorldMap(is.og, currentWorld).orElseThrow();
+        var gm = getGameMap(is.og, currentMap).orElseThrow();
         this.sunTaskWorker = Optional.of(sunTaskWorkerFactory.create(wm, gm));
     }
 

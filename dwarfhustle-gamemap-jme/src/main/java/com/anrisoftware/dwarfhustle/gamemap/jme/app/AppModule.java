@@ -23,6 +23,8 @@ import com.anrisoftware.dwarfhustle.gamemap.model.resources.DwarfhustleGamemapMo
 import com.anrisoftware.dwarfhustle.model.actor.DwarfhustleModelActorsModule;
 import com.anrisoftware.dwarfhustle.model.api.objects.DwarfhustleModelApiObjectsModule;
 import com.anrisoftware.dwarfhustle.model.db.cache.DwarfhustleModelDbCacheModule;
+import com.anrisoftware.dwarfhustle.model.db.rocksdb.DwarfhustleModelDbRocksdbModule;
+import com.anrisoftware.dwarfhustle.model.db.strings.DwarfhustleModelDbStringsModule;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.DwarfhustleModelKnowledgePowerloomPlModule;
 import com.anrisoftware.resources.binary.internal.binaries.BinariesResourcesModule;
 import com.anrisoftware.resources.binary.internal.maps.BinariesDefaultMapsModule;
@@ -52,6 +54,8 @@ public class AppModule extends AbstractModule {
         install(new DwarfhustleModelKnowledgePowerloomPlModule());
         install(new DwarfhustleModelApiObjectsModule());
         install(new DwarfhustleModelDbCacheModule());
+        install(new DwarfhustleModelDbRocksdbModule());
+        install(new DwarfhustleModelDbStringsModule());
         // Resources
         install(new ImagesResourcesModule());
         install(new ResourcesImagesCachedMapModule());

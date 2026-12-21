@@ -18,9 +18,9 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
-import static java.util.concurrent.TimeUnit.SECONDS;
+import static java.time.Duration.ofSeconds;
+import static java.util.concurrent.CompletableFuture.supplyAsync;
 
-import java.net.URL;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -46,10 +46,15 @@ import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
 import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapChunk;
-import com.anrisoftware.dwarfhustle.model.db.cache.CacheGetMessage;
+import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
+import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
+import com.anrisoftware.dwarfhustle.model.api.objects.WorldMap;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage.CacheErrorMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
+import com.anrisoftware.dwarfhustle.model.db.cache.StringObjectsJcsCacheActor;
+import com.anrisoftware.dwarfhustle.model.db.rocksdb.RocksDbObjectsStore;
+import com.anrisoftware.dwarfhustle.model.db.strings.StringsLuceneStorage;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeResponseMessage;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeResponseMessage.KnowledgeResponseErrorMessage;
@@ -98,7 +103,8 @@ public class AppActor {
     @ToString
     private static class InitialStateMessage extends Message {
         public final ActorRef<Message> objectsActor;
-        public final ActorRef<Message> dbActor;
+        public final ActorRef<Message> stringsActor;
+        public final ActorRef<Message> knowledgeActor;
     }
 
     @RequiredArgsConstructor
@@ -145,46 +151,69 @@ public class AppActor {
     /**
      * Creates the {@link AppActor}.
      */
-    public static Behavior<Message> create(Injector injector, AppCommand command) {
+    public static CompletionStage<ActorRef<Message>> create(Injector injector, Duration timeout, AppCommand command,
+            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage, WorldMap wm, GameMap gm) {
+        var system = injector.getInstance(ActorSystemProvider.class).getActorSystem();
+        return createNamedActor(system, timeout, ID, KEY, NAME,
+                create(injector, command, soStorage, goStorage, wm, gm));
+    }
+
+    private static Behavior<Message> create(Injector injector, AppCommand command, StringsLuceneStorage soStorage,
+            RocksDbObjectsStore goStorage, WorldMap wm, GameMap gm) {
         return Behaviors.withTimers(timer -> Behaviors.withStash(100, stash -> Behaviors.setup(context -> {
-            context.pipeToSelf(createActors(injector, command, context), (result, cause) -> {
-                if (cause == null) {
-                    return result;
-                } else {
-                    log.error("AppActor.create", cause);
-                    return new SetupErrorMessage(cause);
-                }
-            });
+            context.pipeToSelf(createActors(injector, command, context, soStorage, goStorage, wm, gm),
+                    (result, cause) -> {
+                        if (cause == null) {
+                            return result;
+                        } else {
+                            log.error("AppActor.create", cause);
+                            return new SetupErrorMessage(cause);
+                        }
+                    });
             return injector.getInstance(AppActorFactory.class).create(context, stash, timer, command).start(injector);
         })));
     }
 
-    /**
-     * Creates the {@link AppActor}.
-     */
-    public static CompletionStage<ActorRef<Message>> create(Injector injector, Duration timeout, AppCommand command) {
-        var system = injector.getInstance(ActorSystemProvider.class).getActorSystem();
-        return createNamedActor(system, timeout, ID, KEY, NAME, create(injector, command));
-    }
-
     private static CompletionStage<Message> createActors(Injector injector, AppCommand command,
-            ActorContext<Message> context) {
-        return CompletableFuture.supplyAsync(() -> createActors0(injector, command), context.getExecutionContext());
+            ActorContext<Message> context, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage, WorldMap wm,
+            GameMap gm) {
+        return CompletableFuture.supplyAsync(() -> createActors0(injector, command, soStorage, goStorage, wm, gm),
+                context.getExecutionContext());
     }
 
     @SneakyThrows
-    private static Message createActors0(Injector injector, AppCommand command) {
+    private static Message createActors0(Injector injector, AppCommand command, StringsLuceneStorage soStorage,
+            RocksDbObjectsStore goStorage, WorldMap wm, GameMap gm) {
         injector.getInstance(AppCachesConfig.class).create(command.getGamedir());
         var actor = injector.getInstance(ActorSystemProvider.class);
-        createDb(injector, actor, command);
         createPowerLoom(injector, actor);
         createConsole(injector, actor);
-        createObjectsCache(injector, actor);
+        createObjectsCache(injector, actor, goStorage, goStorage);
+        createStringsCacheStage(injector, actor, soStorage, soStorage);
         createMaterialAssetsCacheActor(injector, actor);
         createModelsAssetsCacheActor(injector, actor);
         createSunActor(injector, actor);
-        return new InitialStateMessage(
-                actor.getActorAsync(StoredObjectsJcsCacheActor.ID).toCompletableFuture().get(30, SECONDS), null);
+        return new InitialStateMessage(actor.getActorAsyncNow(StoredObjectsJcsCacheActor.ID),
+                actor.getActorAsyncNow(StringObjectsJcsCacheActor.ID),
+                actor.getActorAsyncNow(KnowledgeJcsCacheActor.ID));
+    }
+
+    private static CompletionStage<ActorRef<Message>> createStringsCacheStage(Injector injector,
+            ActorSystemProvider actor, ObjectsGetter og, ObjectsSetter os) {
+        return createStringsCache(injector, actor, supplyAsync(() -> og), supplyAsync(() -> os));
+    }
+
+    private static CompletionStage<ActorRef<Message>> createStringsCache(Injector injector, ActorSystemProvider actor,
+            CompletionStage<ObjectsGetter> og, CompletionStage<ObjectsSetter> os) {
+        var task = StringObjectsJcsCacheActor.create(injector, ofSeconds(1), og, os);
+        return task.whenComplete((ret, ex) -> {
+            if (ex != null) {
+                log.error("Error create cache " + StringObjectsJcsCacheActor.ID, ex);
+                actor.tell(new AppErrorMessage(ex));
+            } else {
+                log.debug("Cache created " + StringObjectsJcsCacheActor.ID);
+            }
+        });
     }
 
     private static void createSunActor(Injector injector, ActorSystemProvider actor) {
@@ -199,12 +228,14 @@ public class AppActor {
         });
     }
 
-    private static void createObjectsCache(Injector injector, ActorSystemProvider actor) {
-        var task = StoredObjectsJcsCacheActor.create(injector, ACTOR_TIMEOUT,
-                actor.getObjectGetterAsync(StoredObjectsJcsCacheActor.ID));
+    private static void createObjectsCache(Injector injector, ActorSystemProvider actor, ObjectsGetter og,
+            ObjectsSetter os) {
+        var task = StoredObjectsJcsCacheActor.create(injector, ACTOR_TIMEOUT, supplyAsync(() -> og),
+                supplyAsync(() -> os));
         task.whenComplete((ret, ex) -> {
             if (ex != null) {
                 log.error("ObjectsJcsCacheActor.create", ex);
+                actor.tell(new AppErrorMessage(ex));
             } else {
                 log.debug("ObjectsJcsCacheActor created");
             }
@@ -233,12 +264,9 @@ public class AppActor {
         });
     }
 
-    private static void createDb(Injector injector, ActorSystemProvider actor, AppCommand command) {
-    }
-
     private static void createPowerLoom(Injector injector, ActorSystemProvider actor) {
-        PowerLoomKnowledgeActor.create(injector, ACTOR_TIMEOUT, actor.getActorAsync(KnowledgeJcsCacheActor.ID))
-                .whenComplete((ret, ex) -> {
+        PowerLoomKnowledgeActor.create(injector, ofSeconds(1), actor.getActorAsync(KnowledgeJcsCacheActor.ID),
+                actor.getObjectGetterAsync(KnowledgeJcsCacheActor.ID)).whenComplete((ret, ex) -> {
                     if (ex != null) {
                         log.error("PowerLoomKnowledgeActor.create", ex);
                         actor.tell(new AppErrorMessage(ex));
@@ -251,15 +279,14 @@ public class AppActor {
 
     private static void createKnowledgeCache(Injector injector, ActorSystemProvider actor,
             ActorRef<Message> powerLoom) {
-        KnowledgeJcsCacheActor.create(injector, ACTOR_TIMEOUT, actor.getObjectGetterAsync(PowerLoomKnowledgeActor.ID))
-                .whenComplete((ret, ex) -> {
-                    if (ex != null) {
-                        log.error("KnowledgeJcsCacheActor.create", ex);
-                        actor.tell(new AppErrorMessage(ex));
-                    } else {
-                        log.debug("KnowledgeJcsCacheActor created");
-                    }
-                });
+        KnowledgeJcsCacheActor.create(injector, ofSeconds(10)).whenComplete((ret, ex) -> {
+            if (ex != null) {
+                log.error("KnowledgeJcsCacheActor.create", ex);
+                actor.tell(new AppErrorMessage(ex));
+            } else {
+                log.debug("KnowledgeJcsCacheActor created");
+            }
+        });
     }
 
     private static void createConsole(Injector injector, ActorSystemProvider actor) {
@@ -303,8 +330,6 @@ public class AppActor {
 
     private ActorRef<KnowledgeResponseMessage> knowledgeAdapter;
 
-    private final URL dbConfig = AppActor.class.getResource("/orientdb-config.xml");
-
     private Injector injector;
 
     @SuppressWarnings("rawtypes")
@@ -317,10 +342,6 @@ public class AppActor {
     private boolean modelsLoaded = false;
 
     private final boolean mapCacheLoaded = false;
-
-    private ActorRef<Message> objectsActor;
-
-    private ActorRef<Message> dbActor;
 
     /**
      * Stash behavior. Returns a behavior for the messages:
@@ -355,23 +376,16 @@ public class AppActor {
     }
 
     /**
-     * Returns a behavior for the messages:
-     *
-     * <ul>
-     * <li>{@link CacheGetReplyMessage}
-     * <li>{@link CacheGetMessage}
-     * </ul>
+     * Returns initial behavior.
      */
     private Behavior<Message> onInitialState(InitialStateMessage m) {
         log.trace("onInitialState");
-        this.objectsActor = m.objectsActor;
-        this.dbActor = m.dbActor;
         return buffer.unstashAll(getInitialBehavior()//
                 .build());
     }
 
     /**
-     * Returns a behavior for the messages from {@link #getInitialBehavior()}
+     * @see LoadWorldMessage
      */
     private Behavior<Message> onLoadWorld(LoadWorldMessage m) {
         log.trace("onLoadWorld {}", m);

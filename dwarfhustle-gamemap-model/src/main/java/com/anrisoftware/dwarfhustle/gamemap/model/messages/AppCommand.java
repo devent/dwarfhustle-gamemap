@@ -19,10 +19,8 @@ package com.anrisoftware.dwarfhustle.gamemap.model.messages;
 
 import java.io.File;
 
-import org.apache.commons.lang3.StringUtils;
-
 /**
- *
+ * Command line application arguments.
  *
  * @author Erwin Müller, {@code <erwin@muellerpublic.de>}
  */
@@ -32,15 +30,4 @@ public interface AppCommand {
 
 	boolean isSkipLoad();
 
-	String getDbServer();
-
-	String getDbUser();
-
-	String getDbPassword();
-
-	String getDbName();
-
-	default boolean isUseRemoteDb() {
-		return StringUtils.isNotBlank(getDbServer());
-	}
 }

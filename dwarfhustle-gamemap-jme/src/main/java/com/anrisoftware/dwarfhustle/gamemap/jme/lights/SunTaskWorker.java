@@ -77,10 +77,8 @@ public class SunTaskWorker implements Runnable {
         var dc = DirectionalLightComponent.m.get(entity);
         dc.enabled = model.visible;
         dc.shadow = model.visible;
-        dc.d.x = -model.x;
-        dc.d.y = -model.y;
-        dc.d.z = -model.z;
-        dc.d.normalizeLocal();
+        // SunModel is Z-up; generated terrain is Y-up with a horizontal X/Z plane.
+        dc.d.set(-model.x, -model.z, -model.y).normalizeLocal();
         dc.color.r = model.color[0];
         dc.color.g = model.color[1];
         dc.color.b = model.color[2];

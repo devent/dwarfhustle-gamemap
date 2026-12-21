@@ -18,13 +18,21 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 
 import static akka.actor.typed.javadsl.AskPattern.ask;
+import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Duration.ofMinutes;
 import static java.time.Duration.ofSeconds;
+import static org.apache.commons.io.filefilter.FileFilterUtils.and;
+import static org.apache.commons.io.filefilter.FileFilterUtils.directoryFileFilter;
+import static org.apache.commons.io.filefilter.FileFilterUtils.prefixFileFilter;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.FileFilter;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CompletionStage;
 
 import javax.imageio.ImageIO;
@@ -40,6 +48,12 @@ import com.anrisoftware.dwarfhustle.gui.javafx.messages.AttachGuiMessage.AttachG
 import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
 import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
+import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
+import com.anrisoftware.dwarfhustle.model.api.objects.WorldMap;
+import com.anrisoftware.dwarfhustle.model.db.rocksdb.RocksDbObjectsStore;
+import com.anrisoftware.dwarfhustle.model.db.rocksdb.RocksDbObjectsStore.RocksDbObjectsStoreFactory;
+import com.anrisoftware.dwarfhustle.model.db.strings.StringsLuceneStorage;
+import com.anrisoftware.dwarfhustle.model.db.strings.StringsLuceneStorage.StringsLuceneStorageFactory;
 import com.badlogic.ashley.core.Engine;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
@@ -71,23 +85,11 @@ public class App extends SimpleApplication {
     @Getter
     static class AppCommandImpl implements AppCommand, Runnable {
 
-        @Option(names = { "-dir" }, paramLabel = "GAME-DIR", description = "the game directory")
+        @Option(names = { "-dir" }, paramLabel = "GAME-DIR", description = "the game directory", required = true)
         private File gamedir;
 
         @Option(names = { "-skip" }, paramLabel = "SKIP-LOAD", description = "skip loading of the world")
         private boolean skipLoad = false;
-
-        @Option(names = { "-db-server" }, paramLabel = "DB-SERVER", description = "the database server host")
-        private String dbServer = "";
-
-        @Option(names = { "-db-user" }, paramLabel = "DB-USER", description = "the database user")
-        private String dbUser = "root";
-
-        @Option(names = { "-db-password" }, paramLabel = "DB-PASSWORD", description = "the database password")
-        private String dbPassword = "admin";
-
-        @Option(names = { "-db-name" }, paramLabel = "DB-NAME", description = "the database name")
-        private String dbName = "terrain_32_32_32";
 
         @Override
         public void run() {
@@ -111,11 +113,25 @@ public class App extends SimpleApplication {
     @Inject
     private GameSettingsProvider gsp;
 
+    @Inject
+    private RocksDbObjectsStoreFactory goStorageFactory;
+
+    @Inject
+    private StringsLuceneStorageFactory soStorageFactory;
+
     private Injector parent;
 
     private AppCommandImpl command;
 
     private Injector injector;
+
+    private StringsLuceneStorage soStorage;
+
+    private RocksDbObjectsStore goStorage;
+
+    private WorldMap wm;
+
+    private GameMap gm;
 
     public App() {
         super(new StatsAppState(), new ConstantVerifierState(), new DebugKeysAppState());
@@ -140,7 +156,6 @@ public class App extends SimpleApplication {
         s.setWidth(gsp.get().windowWidth.get());
         s.setHeight(gsp.get().windowHeight.get());
         s.setVSync(false);
-        s.setOpenCLSupport(false);
         setLostFocusBehavior(LostFocusBehavior.PauseOnLostFocus);
         setSettings(s);
     }
@@ -154,12 +169,13 @@ public class App extends SimpleApplication {
     @Override
     public void simpleInitApp() {
         log.debug("simpleInitApp");
+        createDb();
         createApp();
         createPanel();
     }
 
     private void createApp() {
-        AppActor.create(injector, ofSeconds(1), command).whenComplete((ret, ex) -> {
+        AppActor.create(injector, ofSeconds(1), command, soStorage, goStorage, wm, gm).whenComplete((ret, ex) -> {
             if (ex != null) {
                 log.error("AppActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -167,6 +183,32 @@ public class App extends SimpleApplication {
                 log.debug("AppActor created");
             }
         });
+    }
+
+    private void createDb() {
+        var root = command.getGamedir();
+        var gameObjectsPath = new File(root, "objects");
+        if (!gameObjectsPath.isDirectory()) {
+            gameObjectsPath.mkdir();
+        }
+        var gmStorages = new HashMap<>();
+        for (var mapdir : root.listFiles((FileFilter) and(directoryFileFilter(), prefixFileFilter("map-")))) {
+            loadGameMap(mapdir, gmStorages);
+        }
+        var stringsPath = new File(root, "strings");
+        if (!stringsPath.isDirectory()) {
+            stringsPath.mkdir();
+        }
+        this.soStorage = soStorageFactory.create(stringsPath.toPath());
+        this.goStorage = goStorageFactory.create(gameObjectsPath.toPath());
+        this.wm = getWorldMap(goStorage, 0).orElseThrow();
+        this.gm = getGameMap(goStorage, wm.getCurrentMap()).orElseThrow();
+    }
+
+    private void loadGameMap(File mapdir, Map<Object, Object> storages) {
+        var storage = goStorageFactory.create(mapdir.toPath());
+        long mapId = Long.parseLong(mapdir.getName().substring("map-".length()));
+        storages.put(mapId, storage);
     }
 
     private void createPanel() {
