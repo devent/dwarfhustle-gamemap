@@ -20,7 +20,6 @@ package com.anrisoftware.dwarfhustle.gui.javafx.controllers;
 import com.anrisoftware.dwarfhustle.model.api.materials.KnowledgeMaterial;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapBlock;
-import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 
 import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
@@ -36,16 +35,13 @@ import lombok.val;
 @ToString
 public class TerrainInfoPaneItem implements MapBlockInfoPaneItem {
 
-    protected final ObjectsGetter cg;
-
     protected final MapBlock mb;
 
     protected final KnowledgeGetter kg;
 
-    public TerrainInfoPaneItem(MapBlock mb, KnowledgeGetter kg, ObjectsGetter cg) {
+    public TerrainInfoPaneItem(MapBlock mb, KnowledgeGetter kg) {
         this.mb = mb;
         this.kg = kg;
-        this.cg = cg;
     }
 
     @Override

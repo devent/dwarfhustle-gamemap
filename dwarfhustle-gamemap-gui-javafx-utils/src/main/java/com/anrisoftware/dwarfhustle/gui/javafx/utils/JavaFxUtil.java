@@ -30,13 +30,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
+import org.scenicview.utils.SwingFXUtils;
+
 import com.anrisoftware.resources.images.external.IconSize;
 import com.anrisoftware.resources.images.external.ImageResource;
 import com.anrisoftware.resources.images.external.Images;
 import com.jayfella.jme.jfx.JavaFxUI;
 
 import javafx.application.Platform;
-import javafx.embed.swing.SwingFXUtils;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.Control;
 import javafx.scene.image.ImageView;

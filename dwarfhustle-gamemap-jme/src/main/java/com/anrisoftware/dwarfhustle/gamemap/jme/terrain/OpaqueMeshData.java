@@ -1,4 +1,4 @@
-package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
+package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 
 import java.util.ArrayList;
 import java.util.List;

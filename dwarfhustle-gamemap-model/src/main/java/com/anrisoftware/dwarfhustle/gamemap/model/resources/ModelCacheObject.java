@@ -17,6 +17,11 @@
  */
 package com.anrisoftware.dwarfhustle.gamemap.model.resources;
 
+import java.util.Optional;
+
+import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
+import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
+import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
 import com.jme3.scene.Spatial;
 
 import lombok.Data;
@@ -36,6 +41,14 @@ import lombok.ToString;
 public class ModelCacheObject extends AssetCacheObject {
 
     public static final int OBJECT_TYPE = ModelCacheObject.class.getSimpleName().hashCode();
+
+    public static Optional<ModelCacheObject> getModelCacheObject(ObjectsGetter og, long id) {
+        return og.get(OBJECT_TYPE, id);
+    }
+
+    public static void setModelCacheObject(ObjectsSetter os, GameMap gm) {
+        os.set(OBJECT_TYPE, gm);
+    }
 
     /**
      * {@link Spatial} model.

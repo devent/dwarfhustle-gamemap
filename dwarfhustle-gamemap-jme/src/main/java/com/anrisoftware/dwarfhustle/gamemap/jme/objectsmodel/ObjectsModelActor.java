@@ -19,7 +19,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.objectsmodel;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapBlockObjects;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
@@ -32,8 +32,6 @@ import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.RecursiveAction;
 
-import org.eclipse.collections.api.factory.Lists;
-import org.eclipse.collections.api.factory.primitive.IntObjectMaps;
 import org.eclipse.collections.api.list.ImmutableList;
 import org.eclipse.collections.api.map.primitive.MutableIntObjectMap;
 import org.lable.oss.uniqueid.IDGenerator;
@@ -61,7 +59,6 @@ import com.anrisoftware.dwarfhustle.model.api.vegetations.KnowledgeVegetation;
 import com.anrisoftware.dwarfhustle.model.api.vegetations.Tree;
 import com.anrisoftware.dwarfhustle.model.api.vegetations.TreeSapling;
 import com.anrisoftware.dwarfhustle.model.api.vegetations.Vegetation;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.evrete.AskKnowledge;
@@ -108,8 +105,6 @@ public class ObjectsModelActor {
     private static class InitialStateMessage extends Message {
         public final ObjectsGetter materials;
         public final ObjectsGetter models;
-        public final ObjectsGetter cg;
-        public final ObjectsSetter cs;
         public final ObjectsGetter og;
         public final ObjectsSetter os;
         public final KnowledgeGetter kg;
@@ -176,12 +171,10 @@ public class ObjectsModelActor {
             final var kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
             final var og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
             final var os = actor.getObjectSetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-            final var cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
-            final var cs = actor.getObjectSetterAsyncNow(MapChunksJcsCacheActor.ID);
             final var mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
             final var ms = actor.getObjectSetterAsyncNow(MapObjectsJcsCacheActor.ID);
             final var oa = actor.getActorAsyncNow(ObjectsActor.ID);
-            return new InitialStateMessage(ma, mo, cg, cs, og, os, kg, mg, ms, oa);
+            return new InitialStateMessage(ma, mo, og, os, kg, mg, ms, oa);
         } catch (final Exception ex) {
             return new SetupErrorMessage(ex);
         }
@@ -331,15 +324,15 @@ public class ObjectsModelActor {
 
         @Override
         protected void compute() {
-            final var gm = getGameMap(is.og, this.gm);
+            final var gm = getGameMap(is.og, this.gm).orElseThrow();
             for (final int index : indices) {
-                final var mo = getMapObject(is.mg, gm, index);
+                final var mo = getMapBlockObjects(is.mg, gm, index).orElseThrow();
                 mo.getOids().forEachKeyValue((id, type) -> updateObject(mo, id, type));
             }
         }
 
         private void updateObject(MapBlockObjects mo, long id, int type) {
-            final GameMapObject object = is.og.get(type, id);
+            final var object = (GameMapObject) is.og.get(type, id).orElseThrow();
             final var oid = object.getOid();
             final var k = is.kg.get(oid);
             for (final var kv : k.objects) {
@@ -363,7 +356,7 @@ public class ObjectsModelActor {
                 final var kgrowv = is.kg.get(KnowledgeTree.TYPE.hashCode()).objects
                         .detect((it) -> it.getName().equalsIgnoreCase(growsInto));
                 is.oa.tell(new DeleteObjectMessage<>(objectsDeleteAdapter, gm, mo.getObjectType(), v.getId(), () -> {
-                    is.oa.tell(new InsertObjectMessage<>(objectsInsertAdapter, gm, cid, kgrowv, v.getPos(), (og) -> {
+                    is.oa.tell(new InsertObjectMessage<>(objectsInsertAdapter, gm, kgrowv, v.getPos(), (og) -> {
                         final var growv = (Tree) og;
                         growv.setVisible(false);
                         growv.setCanSelect(false);
@@ -385,8 +378,8 @@ public class ObjectsModelActor {
                 final var k = vkn.createKnowledgeService();
                 vkn.setLoadedKnowledges(loaded);
                 final var knowledge = vkn.createRulesKnowledgeFromSource(k, "PineRules.java");
-                final var gm = getGameMap(is.og, this.gm);
-                vkn.run(askKnowledge, knowledge, v, (KnowledgeVegetation) kv, is.cg, is.cs, gm);
+                final var gm = getGameMap(is.og, this.gm).orElseThrow();
+                vkn.run(askKnowledge, knowledge, v, (KnowledgeVegetation) kv, gm);
                 is.os.set(v.getObjectType(), v);
             }
         }
@@ -396,14 +389,7 @@ public class ObjectsModelActor {
     private void onUpdateModel0(GameTickMessage m) {
         long gmid = gs.get().currentMap.get();
         final var gm = getGameMap(is.og, gmid);
-        final MutableIntObjectMap<ImmutableList<Integer>> map = IntObjectMaps.mutable
-                .ofInitialCapacity(gm.getFilledChunks().size());
-        try (var lock = gm.acquireLockMapObjects()) {
-            gm.getFilledChunks().forEachKeyMultiValues((cid, indices) -> {
-                map.put(cid, Lists.immutable.ofAll(indices));
-            });
-        }
-        pool.invoke(new ObjectsSeedAction(gmid, map));
+        // pool.invoke(new ObjectsSeedAction(gmid, map));
     }
 
     /**

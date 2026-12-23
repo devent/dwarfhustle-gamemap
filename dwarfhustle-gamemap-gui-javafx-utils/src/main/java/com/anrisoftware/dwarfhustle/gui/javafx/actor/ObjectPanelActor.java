@@ -43,7 +43,6 @@ import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.PowerLoomKnowledgeActor;
@@ -110,8 +109,6 @@ public class ObjectPanelActor extends AbstractPaneActor<ObjectPaneController> {
 
     private ObjectsGetter og;
 
-    private ObjectsGetter cg;
-
     private ObjectsGetter mg;
 
     private long currentMap;
@@ -132,7 +129,6 @@ public class ObjectPanelActor extends AbstractPaneActor<ObjectPaneController> {
     @Override
     protected BehaviorBuilder<Message> getBehaviorAfterAttachGui() {
         this.og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-        this.cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
         this.mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
         this.kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
         this.controller = is.controller;
@@ -204,7 +200,7 @@ public class ObjectPanelActor extends AbstractPaneActor<ObjectPaneController> {
 
     @SneakyThrows
     private void updateObjectPane() {
-        val gm = getGameMap(og, currentMap);
+        val gm = getGameMap(og, currentMap).orElseThrow();
         val id = gm.getSelectedObjectId();
         runFxThread(() -> {
             if (oldSelectedObject != id) {
@@ -225,7 +221,7 @@ public class ObjectPanelActor extends AbstractPaneActor<ObjectPaneController> {
         if (id != 0) {
             final int type = gm.getSelectedObjectType();
             return createdObjectPanes.getIfAbsentPut(type, () -> {
-                val go = og.get(type, id);
+                val go = og.get(type, id).orElseThrow();
                 val objectPane = objectPropertiesPanes.get(go.getObjectType());
                 val p = objectPane.create(go.getObjectType(), actor);
                 return p;

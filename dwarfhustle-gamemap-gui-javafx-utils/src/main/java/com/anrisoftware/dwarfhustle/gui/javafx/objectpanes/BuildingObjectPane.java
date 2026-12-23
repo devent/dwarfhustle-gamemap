@@ -63,7 +63,7 @@ public class BuildingObjectPane extends AbstractObjectPane {
     public void updateOnFxThread(long id, ObjectPaneController c) {
         super.updateOnFxThread(id, c);
         val klo = kg.get(KnowledgeBuilding.TYPE.hashCode());
-        Building go = og.get(type, id);
+        var go = (Building) og.get(type, id).orElseThrow();
         var ko = klo.objects.detect(it -> it.getKid() == go.getKid());
         if (propertiesTab == null) {
             this.propertiesTab = new PropertiesPaneTab(type, id, og, kg);

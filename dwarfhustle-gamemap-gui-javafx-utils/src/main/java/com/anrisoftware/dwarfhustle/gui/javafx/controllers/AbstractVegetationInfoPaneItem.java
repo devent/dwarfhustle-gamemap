@@ -45,8 +45,8 @@ public abstract class AbstractVegetationInfoPaneItem extends AbstractGameMapObje
     @Override
     public void update(MapBlockItemWidgetController controller) {
         super.update(controller);
-        Vegetation v = og.get(type, id);
-        var format = DecimalFormat.getInstance(Locale.ENGLISH);
+        final var v = (Vegetation) og.get(type, id).orElseThrow();
+        final var format = DecimalFormat.getInstance(Locale.ENGLISH);
         controller.objectInfoBox.getChildren().clear();
         controller.objectInfoBox.getChildren().add(new Label("\u2022\u2002" + format.format(v.getGrowth() * 100f)));
         controller.objectInfoBox.setPrefSize(Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);

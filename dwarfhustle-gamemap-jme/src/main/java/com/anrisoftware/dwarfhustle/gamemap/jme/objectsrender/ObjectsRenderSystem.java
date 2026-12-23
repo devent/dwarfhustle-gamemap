@@ -17,12 +17,12 @@
  */
 package com.anrisoftware.dwarfhustle.gamemap.jme.objectsrender;
 
+import static com.anrisoftware.dwarfhustle.gamemap.model.resources.ModelCacheObject.getModelCacheObject;
 import static com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeObject.kid2Id;
 
 import org.eclipse.collections.api.factory.primitive.IntObjectMaps;
 import org.eclipse.collections.api.map.primitive.MutableIntObjectMap;
 
-import com.anrisoftware.dwarfhustle.gamemap.model.resources.ModelCacheObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMapObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
@@ -101,7 +101,7 @@ public class ObjectsRenderSystem extends IntervalIteratingSystem {
         final var c = entity.getComponent(ObjectMeshComponent.class);
         System.out.println("ObjectsRenderSystem.addObject() " + c.object); // TODO
         final var node = new Node("" + c.object.getId());
-        final ModelCacheObject model = models.get(ModelCacheObject.OBJECT_TYPE, kid2Id(c.object.getKid()));
+        final var model = getModelCacheObject(models, kid2Id(c.object.getKid())).orElseThrow();
         node.attachChild(model.getModel().clone());
         node.setShadowMode(ShadowMode.Off);
         updateLocation(c.object, node, entity);

@@ -68,10 +68,10 @@ public abstract class AbstractObjectPane implements ObjectPane {
     @Override
     public void updateOnFxThread(long id, ObjectPaneController c) {
         val klo = kg.get(KnowledgeBuilding.TYPE.hashCode());
-        GameMapObject go = og.get(type, id);
+        var go = (GameMapObject) og.get(type, id).orElseThrow();
         var ko = klo.objects.detect(it -> it.getKid() == go.getKid());
         if (go instanceof NamedObject no) {
-            c.objectTitleLabel.setText("" + getStringObject(sg, no.getName()).getS());
+            c.objectTitleLabel.setText("" + getStringObject(sg, no.getName()).orElseThrow().getS());
         } else {
             c.objectTitleLabel.setText("" + ko.getName());
         }

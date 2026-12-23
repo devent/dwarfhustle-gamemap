@@ -73,10 +73,6 @@
             <artifactId>jme-jfx</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-swing</artifactId>
-        </dependency>
-        <dependency>
             <groupId>org.eclipse.collections</groupId>
             <artifactId>eclipse-collections</artifactId>
         </dependency>
@@ -84,6 +80,10 @@
 		    <groupId>org.controlsfx</groupId>
 		    <artifactId>controlsfx</artifactId>
 		    <version>11.2.2</version>
+		</dependency>
+		<dependency>
+		    <groupId>org.openjfx</groupId>
+		    <artifactId>javafx-swing</artifactId>
 		</dependency>
 
         <!-- Own modules dependencies -->

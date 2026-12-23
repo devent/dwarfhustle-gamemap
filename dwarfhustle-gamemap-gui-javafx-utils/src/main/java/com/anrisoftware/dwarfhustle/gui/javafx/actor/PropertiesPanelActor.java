@@ -42,7 +42,6 @@ import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMapObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.PowerLoomKnowledgeActor;
@@ -99,8 +98,6 @@ public class PropertiesPanelActor extends AbstractPaneActor<PropertiesPaneContro
 
     private ObjectsGetter og;
 
-    private ObjectsGetter cg;
-
     private ObjectsGetter mg;
 
     private long currentMap;
@@ -115,7 +112,6 @@ public class PropertiesPanelActor extends AbstractPaneActor<PropertiesPaneContro
     @Override
     protected BehaviorBuilder<Message> getBehaviorAfterAttachGui() {
         this.og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-        this.cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
         this.mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
         this.kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
         this.c = is.controller;
@@ -178,8 +174,8 @@ public class PropertiesPanelActor extends AbstractPaneActor<PropertiesPaneContro
 
     @SneakyThrows
     private void updatePane(ObjectPaneUpdateMessage m) {
-        final var gm = getGameMap(og, currentMap);
-        final GameMapObject go = og.get(m.type, m.id);
+        final var gm = getGameMap(og, currentMap).orElseThrow();
+        final var go = (GameMapObject) og.get(m.type, m.id).orElseThrow();
         runFxThread(() -> {
             c.propertiesList.getItems().clear();
             c.propertiesList.getItems().add(new LuxObjectPropertyItem(m.type, m.id, go.getLux()));

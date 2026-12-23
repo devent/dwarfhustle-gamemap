@@ -79,6 +79,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.anrisoftware.dwarfhustle</groupId>
+				<artifactId>dwarfhustle-javafx-dependencies</artifactId>
+				<version>${project.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.anrisoftware.dwarfhustle</groupId>
 				<artifactId>dwarfhustle-model-actor</artifactId>
 				<version>${dwarfhustle.custom.model.version}</version>
 			</dependency>

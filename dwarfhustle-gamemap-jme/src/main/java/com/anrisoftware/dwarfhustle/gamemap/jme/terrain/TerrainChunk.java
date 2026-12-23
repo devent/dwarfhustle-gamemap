@@ -1,4 +1,4 @@
-package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
+package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 
 import static com.jme3.renderer.queue.RenderQueue.Bucket.Opaque;
 import static com.jme3.renderer.queue.RenderQueue.Bucket.Transparent;

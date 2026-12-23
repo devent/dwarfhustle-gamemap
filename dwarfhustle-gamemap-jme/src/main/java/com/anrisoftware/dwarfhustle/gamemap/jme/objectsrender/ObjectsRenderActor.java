@@ -18,11 +18,7 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.objectsrender;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
-import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcZ;
-import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.chunkIndex2MapIndex;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.getChunk;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
 import java.time.Duration;
@@ -40,8 +36,6 @@ import org.eclipse.collections.impl.factory.Multimaps;
 
 import com.anrisoftware.dwarfhustle.gamemap.jme.app.MaterialAssetsCacheActor;
 import com.anrisoftware.dwarfhustle.gamemap.jme.app.ModelsAssetsCacheActor;
-import com.anrisoftware.dwarfhustle.gamemap.jme.model.CollectChunksUpdate;
-import com.anrisoftware.dwarfhustle.gamemap.jme.model.CollectChunksUpdate.CollectChunksUpdateFactory;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.AppPausedMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.StartTerrainForGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
@@ -49,15 +43,10 @@ import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
 import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
-import com.anrisoftware.dwarfhustle.model.api.objects.GameMapObject;
-import com.anrisoftware.dwarfhustle.model.api.objects.GameObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapBlock;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapChunk;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
-import com.anrisoftware.dwarfhustle.model.api.objects.PropertiesSet;
-import com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.badlogic.ashley.core.Engine;
@@ -78,7 +67,6 @@ import jakarta.inject.Inject;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.ToString;
-import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -112,8 +100,6 @@ public class ObjectsRenderActor {
         public final ObjectsGetter og;
 
         public final ObjectsSetter os;
-
-        public final ObjectsGetter chunks;
 
         public final ObjectsGetter mg;
     }
@@ -175,14 +161,13 @@ public class ObjectsRenderActor {
             final var mo = actor.getObjectGetterAsyncNow(ModelsAssetsCacheActor.ID);
             final var og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
             final var os = actor.getObjectSetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-            final var cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
             final var mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
             final var terrainState = injector.getInstance(ObjectsState.class);
             app.enqueue(() -> {
                 terrainState.setup(ma, mo);
                 app.getStateManager().attach(terrainState);
             });
-            return new InitialStateMessage(terrainState, ma, mo, og, os, cg, mg);
+            return new InitialStateMessage(terrainState, ma, mo, og, os, mg);
         } catch (final Exception ex) {
             return new SetupErrorMessage(ex);
         }
@@ -209,9 +194,6 @@ public class ObjectsRenderActor {
     @Inject
     private Engine engine;
 
-    @Inject
-    private CollectChunksUpdateFactory collectChunksUpdateFactory;
-
     private InitialStateMessage is;
 
     private Optional<StartTerrainForGameMapMessage> previousStartTerrainForGameMapMessage = Optional.empty();
@@ -231,8 +213,6 @@ public class ObjectsRenderActor {
     private final MutableListMultimap<Integer, Long> chunkids = Multimaps.mutable.list.empty();
 
     private final MutableLongSet alldbids = LongSets.mutable.withInitialCapacity(100);
-
-    private CollectChunksUpdate collectChunksUpdate;
 
     private int visibleLayers;
 
@@ -276,7 +256,6 @@ public class ObjectsRenderActor {
     private Behavior<Message> onInitialState(InitialStateMessage m) {
         log.debug("onInitialState");
         is = m;
-        collectChunksUpdate = collectChunksUpdateFactory.create();
         visibleLayers = gs.get().visibleDepthLayers.get();
         gs.get().visibleDepthLayers.addListener((observable, oldValue, newValue) -> {
             visibleLayers = newValue.intValue();
@@ -300,127 +279,11 @@ public class ObjectsRenderActor {
     private void onUpdateModel0(UpdateTerrainMessage m) {
         // long oldtime = System.currentTimeMillis();
         final var gm = getGameMap(is.og, m.gm);
-        is.objectsState.setGameMap(gm);
-        final var root = getChunk(is.chunks, 0);
-        final var cz = gm.getCursorZ();
-        blocksIndices.clear();
-        collectChunksUpdate.collectChunks(root, cz, cz, depthLayers, gm, this::isBlockVisible, is.chunks,
-                this::putMapBlock);
-        updateObjectsBlocks(gm);
-        // long finishtime = System.currentTimeMillis();
-        // log.trace("updateModel done in {}", finishtime - oldtime);
-    }
-
-    private boolean isBlockVisible(GameMap gm, MapChunk chunk, int i, int x, int y, int z) {
-        final int off = MapBlockBuffer.calcOff(chunk, x, y, z);
-        final int p = MapBlockBuffer.getProp(chunk.getBlocks(), off);
-        if (PropertiesSet.get(p, MapBlock.EMPTY_POS)) {
-            return true;
-        }
-        if (PropertiesSet.get(p, MapBlock.LIQUID_POS)) {
-            return true;
-        }
-        if (PropertiesSet.get(p, MapBlock.FILLED_POS)) {
-            return true;
-        }
-        return false;
-    }
-
-    private void putMapBlock(GameMap gm, MapChunk chunk, int index) {
-        final int thatIndex = chunkIndex2MapIndex(index, chunk, gm);
-        blocksIndices.add(thatIndex);
     }
 
     @SneakyThrows
     private void updateObjectsBlocks(GameMap gm) {
-        /*
-         * check entities from map if in db, if not, remove from map
-         *
-         * check entities from map if in visible blocks, if not, set to hidden
-         *
-         * if new object, create entity, put in (x,y,z)->entity map
-         */
-        final long oldtime = System.currentTimeMillis();
-        final int cursorZ = gm.getCursorZ();
-        chunkids.clear();
-        alldbids.clear();
-        removeids.clear();
-        try (val lock = gm.acquireLockMapObjects()) {
-            val filledBlocks = gm.getFilledBlocksIndices();
-            for (final var it = filledBlocks.intIterator(); it.hasNext();) {
-                val thatIndex = it.next();
-                if (!blocksIndices.contains(thatIndex)) {
-                    continue;
-                }
-                final int z = calcZ(thatIndex, gm.getWidth(), gm.getHeight(), 0);
-                if (cursorZ <= z && (cursorZ + visibleLayers - 1) > z) {
-                    val mo = getMapObject(is.mg, gm, thatIndex);
-                    mo.getOids().forEachKeyValue((id, type) -> {
-                        final GameObject go = is.og.get(type, id);
-                        if (go instanceof GameMapObject gmo) {
-                            if (gmo.isHaveModel()) {
-                                chunkids.put(go.getObjectType(), go.getId());
-                            }
-                        }
-                        alldbids.add(go.getId());
-                    });
-                }
-            }
-            checkOldEntries(objectEntities, alldbids, removeids);
-            for (final var typeOid : chunkids.keyMultiValuePairsView()) {
-                final int type = typeOid.getOne();
-                for (final long oid : typeOid.getTwo()) {
-                    final GameMapObject object = is.og.get(type, oid);
-                    updateObjectEntity(objectEntities, object);
-                }
-            }
-        }
         final long finishtime = System.currentTimeMillis();
-        log.trace("onUpdateObjectsBlocks done in {} showing {} objects", finishtime - oldtime, objectEntities.size());
-    }
-
-    private void checkOldEntries(MutableLongObjectMap<Entity> indexOidsEntity, MutableLongSet alldbids,
-            MutableLongSet removeids) {
-        for (final var pair : indexOidsEntity.keyValuesView()) {
-            final Entity entity = pair.getTwo();
-            final long id = pair.getOne();
-            if (!alldbids.contains(id)) {
-                removeids.add(id);
-            } else {
-                app.enqueue(() -> {
-                    entity.add(new ObjectMeshVisibleComponent(id, false));
-                });
-            }
-        }
-        removeids.forEach(id -> {
-            final var e = indexOidsEntity.remove(id);
-            if (e != null) {
-                app.enqueue(() -> {
-                    System.out.printf("[checkOldEntries-removeEntity] %s %s %s\n", indexOidsEntity, alldbids,
-                            removeids); // TODO
-                    engine.removeEntity(e);
-                });
-            }
-        });
-    }
-
-    private void updateObjectEntity(MutableLongObjectMap<Entity> objectEntities, GameMapObject object) {
-        final var old = objectEntities.get(object.getId());
-        Entity e;
-        if (old == null) {
-            e = engine.createEntity();
-            objectEntities.put(object.getId(), e);
-        } else {
-            e = old;
-        }
-        app.enqueue(() -> {
-            e.add(new ObjectMeshVisibleComponent(object.getId(), true));
-            e.add(new ObjectMeshComponent(object));
-            e.add(new ObjectElevatedComponent(object.isElevated() ? 1f : 0f));
-            if (old == null) {
-                engine.addEntity(e);
-            }
-        });
     }
 
     /**

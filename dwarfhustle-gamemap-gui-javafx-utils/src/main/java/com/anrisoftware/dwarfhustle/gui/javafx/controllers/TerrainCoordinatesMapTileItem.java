@@ -20,7 +20,6 @@ package com.anrisoftware.dwarfhustle.gui.javafx.controllers;
 import com.anrisoftware.dwarfhustle.model.api.materials.KnowledgeMaterial;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapBlock;
-import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 
 import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
@@ -34,8 +33,8 @@ import lombok.ToString;
 @ToString
 public class TerrainCoordinatesMapTileItem extends TerrainInfoPaneItem {
 
-    public TerrainCoordinatesMapTileItem(MapBlock mb, KnowledgeGetter kg, ObjectsGetter cg) {
-        super(mb, kg, cg);
+    public TerrainCoordinatesMapTileItem(MapBlock mb, KnowledgeGetter kg) {
+        super(mb, kg);
     }
 
     @Override

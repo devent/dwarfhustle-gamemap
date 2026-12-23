@@ -31,9 +31,6 @@ import org.testfx.robot.Motion;
 import org.testfx.util.WaitForAsyncUtils;
 
 import com.anrisoftware.dwarfhustle.gui.javafx.controllers.InfoPaneController;
-import com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos;
-import com.anrisoftware.dwarfhustle.model.api.objects.MapBlock;
-import com.anrisoftware.dwarfhustle.model.api.objects.Person;
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
@@ -90,14 +87,6 @@ public class TestFXJUnitAppRunner extends ApplicationTest {
     @Test
     public void testBlueHasOnlyOneEntry() {
         interact(() -> {
-            var mt = new MapBlock(1, new GameBlockPos(5, 5, 5));
-            // mt.setMaterial("Soil");
-            var p = new Person(1);
-            p.setFirstName("Gorbir");
-            p.setLastName("Shatterfeet");
-            controller.items.clear();
-            // controller.items.add(new MapTileItem(mt));
-            // controller.items.add(new MapTileItem(p));
         });
         clickOn(controller.infoBox, Motion.DIRECT, MouseButton.PRIMARY);
         // interact(() -> ScenicView.show(scene));

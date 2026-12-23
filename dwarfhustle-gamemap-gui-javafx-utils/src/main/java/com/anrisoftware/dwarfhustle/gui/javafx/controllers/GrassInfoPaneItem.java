@@ -25,7 +25,6 @@ import com.google.auto.service.AutoService;
 
 import lombok.NoArgsConstructor;
 import lombok.ToString;
-import lombok.val;
 
 /**
  * @see Grass
@@ -44,9 +43,9 @@ public class GrassInfoPaneItem extends AbstractVegetationInfoPaneItem {
     @Override
     public void update(MapBlockItemWidgetController controller) {
         super.update(controller);
-        val klo = kg.get(KnowledgeGrass.TYPE.hashCode());
-        Grass go = og.get(type, id);
-        var ko = klo.objects.detect(it -> it.getKid() == go.getKid());
+        final var klo = kg.get(KnowledgeGrass.TYPE.hashCode());
+        final var go = (Grass) og.get(type, id).orElseThrow();
+        final var ko = klo.objects.detect(it -> it.getKid() == go.getKid());
         controller.objectInfoTitle.setText(ko.getName());
     }
 

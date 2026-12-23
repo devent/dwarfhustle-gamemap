@@ -33,6 +33,7 @@ import java.util.concurrent.CompletionStage;
 
 import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.factory.Maps;
+import org.eclipse.collections.api.iterator.LongIterator;
 import org.eclipse.collections.api.map.primitive.IntObjectMap;
 import org.eclipse.collections.api.set.primitive.IntSet;
 
@@ -53,11 +54,9 @@ import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.buildings.KnowledgeBuilding;
 import com.anrisoftware.dwarfhustle.model.api.buildings.KnowledgeWorkJob;
 import com.anrisoftware.dwarfhustle.model.api.materials.KnowledgeMaterial;
-import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameMapObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.PowerLoomKnowledgeActor;
@@ -126,8 +125,6 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
 
     private ObjectsGetter og;
 
-    private ObjectsGetter cg;
-
     private ObjectsGetter mg;
 
     private long currentMap;
@@ -139,7 +136,6 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
     @Override
     protected BehaviorBuilder<Message> getBehaviorAfterAttachGui() {
         this.og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-        this.cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
         this.mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
         this.kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
         this.currentMap = gs.get().currentMap.get();
@@ -205,7 +201,7 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
 
     @SneakyThrows
     private void updatePane() {
-        final var gm = getGameMap(og, currentMap);
+        final var gm = getGameMap(og, currentMap).orElseThrow();
         if (oldSelectedObject == gm.getSelectedObjectId()) {
             return;
         }
@@ -234,7 +230,7 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
 
     @SneakyThrows
     private void updateMaterialsListForJob(KnowledgeWorkJob k) {
-        val gm = GameMap.getGameMap(og, currentMap);
+        val gm = getGameMap(og, currentMap).orElseThrow();
         IntSet inputMaterials = k.getInputObjects().keySet();
         IntSet inputTypes = k.getInputObjects().keySet();
         List<GameMapObjectItem> items = Lists.mutable.empty();
@@ -243,10 +239,12 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
         for (final var it = inputTypes.intIterator(); it.hasNext();) {
             final int type = it.next();
             System.out.println("updateMaterialsListForJob " + type); // TODO
-            val gos = gm.getObjectForType(type);
-            for (Long id : gos) {
+            val gos = gm.getObjectsForType(type);
+            LongIterator iterator = gos.longIterator();
+            while (iterator.hasNext()) {
+                long id = iterator.next();
                 System.out.println(id); // TODO
-                GameMapObject go = og.get(type, id);
+                var go = (GameMapObject) og.get(type, id).orElseThrow();
                 val material = materials.detect((m) -> m.getKid() == go.getKid());
                 items.add(new GameMapObjectItem(go, material));
             }

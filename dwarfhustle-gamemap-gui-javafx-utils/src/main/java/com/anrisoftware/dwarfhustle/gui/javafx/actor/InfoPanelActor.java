@@ -20,9 +20,7 @@ package com.anrisoftware.dwarfhustle.gui.javafx.actor;
 import static com.anrisoftware.dwarfhustle.gui.javafx.actor.AdditionalCss.ADDITIONAL_CSS;
 import static com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil.runFxThread;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.getChunk;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapObject;
-import static com.anrisoftware.dwarfhustle.model.db.buffers.MapChunkBuffer.findBlock;
+import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapBlockObjects;
 
 import java.awt.MouseInfo;
 import java.time.Duration;
@@ -55,7 +53,6 @@ import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.map.Block;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StringObjectsJcsCacheActor;
@@ -123,8 +120,6 @@ public class InfoPanelActor extends AbstractPaneActor<InfoPaneController> {
 
     private ObjectsGetter og;
 
-    private ObjectsGetter cg;
-
     private ObjectsGetter mg;
 
     private long currentMap;
@@ -141,7 +136,6 @@ public class InfoPanelActor extends AbstractPaneActor<InfoPaneController> {
     @Override
     protected BehaviorBuilder<Message> getBehaviorAfterAttachGui() {
         this.og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-        this.cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
         this.mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
         this.kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
         this.sg = actor.getObjectGetterAsyncNow(StringObjectsJcsCacheActor.ID);
@@ -252,33 +246,24 @@ public class InfoPanelActor extends AbstractPaneActor<InfoPaneController> {
 
     @SneakyThrows
     private void updateInfoPane() {
-        final var gm = getGameMap(og, currentMap);
+        final var gm = getGameMap(og, currentMap).orElseThrow();
         final MutableList<MapBlockInfoPaneItem> items = Lists.mutable.empty();
-        try (final var lock = gm.acquireLockMapObjects()) {
-            final var chunk = getChunk(cg, 0);
-            final var mb = findBlock(chunk, gm.getCursor(), cg);
-            if (!mb.isDiscovered()) {
-                items.add(new TerrainUndiscoveredInfoPaneItem(mb));
-            } else {
-                items.add(new TerrainInfoPaneItem(mb, kg, cg));
-                if (mb.isEmpty()) {
-                    final var mbdown = findBlock(chunk, gm.getCursor().addZ(1), cg);
-                    items.add(new TerrainInfoPaneItem(mbdown, kg, cg));
+        final var mb = gm.getMapBlock(gm.getCursor());
+        if (!mb.isDiscovered()) {
+            items.add(new TerrainUndiscoveredInfoPaneItem(mb));
+        } else {
+            items.add(new TerrainInfoPaneItem(mb, kg));
+            final var mo = getMapBlockObjects(mg, gm, mb.getPos()).orElseThrow();
+            mo.getOids().forEachKeyValue((id, type) -> {
+                if (type == Block.OBJECT_TYPE) {
+                    return;
                 }
-                if (gm.isFilledBlock(mb)) {
-                    final var mo = getMapObject(mg, gm, mb.getPos());
-                    mo.getOids().forEachKeyValue((id, type) -> {
-                        if (type == Block.OBJECT_TYPE) {
-                            return;
-                        }
-                        final boolean selected = id == gm.getSelectedObjectId();
-                        var objectItem = gameMapObjectInfoPaneItems.get(type);
-                        if (objectItem != null) {
-                            items.add(objectItem.create(type, id, og, sg, kg, selected));
-                        }
-                    });
+                final boolean selected = id == gm.getSelectedObjectId();
+                var objectItem = gameMapObjectInfoPaneItems.get(type);
+                if (objectItem != null) {
+                    items.add(objectItem.create(type, id, og, sg, kg, selected));
                 }
-            }
+            });
         }
         runFxThread(() -> {
             if (controller.items != null) {

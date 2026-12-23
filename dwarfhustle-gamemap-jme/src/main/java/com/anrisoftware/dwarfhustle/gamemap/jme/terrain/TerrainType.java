@@ -1,4 +1,4 @@
-package com.anrisoftware.dwarfhustle.gamemap.jme.testapp;
+package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 
 import com.jme3.math.ColorRGBA;
 
