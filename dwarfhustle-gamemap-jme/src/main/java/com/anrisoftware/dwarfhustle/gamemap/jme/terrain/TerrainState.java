@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.asset.AssetManager;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
@@ -21,6 +22,9 @@ import com.jme3.input.event.TouchEvent;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.ViewPort;
+import com.jme3.scene.Node;
 
 /**
  * Renders the terrain.
@@ -64,6 +68,16 @@ public class TerrainState extends BaseAppState {
     private boolean shiftLeftMousePressed = false;
     private float cameraRotationZDeg = 0.0f;
     private float cameraRotationXDeg = 0.0f;
+
+    private Node rootNode;
+
+    private AssetManager assetManager;
+
+    private ViewPort viewPort;
+
+    private InputManager inputManager;
+
+    private Camera camera;
 
     public void setPreloadedImage(BufferedImage image, int tileSize, int columns) {
         this.preloadedImage = image;
@@ -344,8 +358,8 @@ public class TerrainState extends BaseAppState {
         int prevVisibleWidth = Math.max(1, Math.min(mapData.width, computeVisibleBlocksX()));
         int prevVisibleHeight = Math.max(1, Math.min(mapData.height, computeVisibleBlocksZ()));
 
-        float viewportWidth = Math.max(1f, cam.getWidth());
-        float viewportHeight = Math.max(1f, cam.getHeight());
+        float viewportWidth = Math.max(1f, camera.getWidth());
+        float viewportHeight = Math.max(1f, camera.getHeight());
 
         float xRatio = clamp(mouseScreenX / viewportWidth, 0f, 1f);
         float zRatio = clamp(mouseScreenY / viewportHeight, 0f, 1f);
@@ -394,13 +408,13 @@ public class TerrainState extends BaseAppState {
     }
 
     private int screenToMapCellX(float mouseScreenX, int visibleWidth, int originX) {
-        float viewportWidth = Math.max(1f, cam.getWidth());
+        float viewportWidth = Math.max(1f, camera.getWidth());
         float ratioX = clamp(mouseScreenX / viewportWidth, 0f, 1f);
         return Math.max(0, Math.min(mapData.width - 1, originX + Math.round(ratioX * visibleWidth)));
     }
 
     private int screenToMapCellZ(float mouseScreenY, int visibleHeight, int originZ) {
-        float viewportHeight = Math.max(1f, cam.getHeight());
+        float viewportHeight = Math.max(1f, camera.getHeight());
         float ratioY = clamp(mouseScreenY / viewportHeight, 0f, 1f);
         return Math.max(0, Math.min(mapData.height - 1, originZ + Math.round(ratioY * visibleHeight)));
     }
@@ -418,13 +432,13 @@ public class TerrainState extends BaseAppState {
     }
 
     private int computeVisibleBlocksX() {
-        float viewWidthPx = cam.getWidth() > 0 ? cam.getWidth() : 1920f;
+        float viewWidthPx = camera.getWidth() > 0 ? camera.getWidth() : 1920f;
         float visibleWorldWidth = viewWidthPx / getBlockSizePx();
         return Math.max(1, (int) Math.ceil(visibleWorldWidth) + (BORDER_BLOCKS * 2));
     }
 
     private int computeVisibleBlocksZ() {
-        float viewHeightPx = cam.getHeight() > 0 ? cam.getHeight() : 1080f;
+        float viewHeightPx = camera.getHeight() > 0 ? camera.getHeight() : 1080f;
         float visibleWorldHeight = viewHeightPx / getBlockSizePx();
         return Math.max(1, (int) Math.ceil(visibleWorldHeight) + (BORDER_BLOCKS * 2));
     }
@@ -519,10 +533,10 @@ public class TerrainState extends BaseAppState {
 
         Vector3f cameraOffset = yawRotation.mult(pitchRotation.mult(new Vector3f(0f, cameraHeight, 0f)));
 
-        cam.setFrustumPerspective(FOV_Y_DEG, 1920f / 1080f, 0.1f, 10000f);
+        camera.setFrustumPerspective(FOV_Y_DEG, 1920f / 1080f, 0.1f, 10000f);
 
-        cam.setLocation(cameraOffset);
-        cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
+        camera.setLocation(cameraOffset);
+        camera.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
     }
 
     private void positionCameraForMapOrtho() {
@@ -535,17 +549,17 @@ public class TerrainState extends BaseAppState {
         Quaternion yawRotation = new Quaternion().fromAngleAxis(yaw, Vector3f.UNIT_Z);
         Vector3f cameraOffset = yawRotation.mult(pitchRotation.mult(new Vector3f(0f, cameraHeight, 0f)));
 
-        float viewportWidth = Math.max(1f, cam.getWidth());
-        float viewportHeight = Math.max(1f, cam.getHeight());
+        float viewportWidth = Math.max(1f, camera.getWidth());
+        float viewportHeight = Math.max(1f, camera.getHeight());
         float halfWidth = viewportWidth / (2f * blockSizePx);
         float halfHeight = viewportHeight / (2f * blockSizePx);
 
-        cam.setParallelProjection(true);
-        cam.setFrustum(0.1f, 10000f, -halfWidth, halfWidth, halfHeight, -halfHeight);
-        cam.setLocation(cameraOffset);
+        camera.setParallelProjection(true);
+        camera.setFrustum(0.1f, 10000f, -halfWidth, halfWidth, halfHeight, -halfHeight);
+        camera.setLocation(cameraOffset);
 
         // The map lies in the X-Z plane, so use Z as the camera's screen-up direction.
-        cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Z);
+        camera.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Z);
     }
 
     /**
@@ -576,8 +590,8 @@ public class TerrainState extends BaseAppState {
         }
 
         Vector2f cursor = inputManager.getCursorPosition();
-        Vector3f near = cam.getWorldCoordinates(cursor, 0f);
-        Vector3f far = cam.getWorldCoordinates(cursor, 1f);
+        Vector3f near = camera.getWorldCoordinates(cursor, 0f);
+        Vector3f far = camera.getWorldCoordinates(cursor, 1f);
         Vector3f direction = far.subtract(near).normalizeLocal();
 
         if (Math.abs(direction.y) < 1e-6f) {
