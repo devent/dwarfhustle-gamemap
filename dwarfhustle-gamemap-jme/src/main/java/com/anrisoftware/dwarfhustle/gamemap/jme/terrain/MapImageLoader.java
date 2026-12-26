@@ -2,7 +2,6 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
-import java.util.Arrays;
 
 public class MapImageLoader {
 
@@ -15,7 +14,7 @@ public class MapImageLoader {
     public static final int STONE = 6;
     public static final int MAGMA = 7;
 
-    public static final class MapData {
+    public static final class MapData implements TerrainMapData {
         public final int width;
         public final int height;
         public final int depth;
@@ -32,6 +31,22 @@ public class MapImageLoader {
             return ((z * height) + y) * width + x;
         }
 
+        @Override
+        public int getWidth() {
+            return width;
+        }
+
+        @Override
+        public int getHeight() {
+            return height;
+        }
+
+        @Override
+        public int getDepth() {
+            return depth;
+        }
+
+        @Override
         public int getTerrainType(int x, int y, int z) {
             if (x < 0 || x >= width || y < 0 || y >= height || z < 0 || z >= depth) {
                 return VACUUM;
@@ -39,6 +54,7 @@ public class MapImageLoader {
             return terrain[getIndex(x, y, z)] & 0xFF;
         }
 
+        @Override
         public void setTerrainType(int x, int y, int z, int type) {
             if (x < 0 || x >= width || y < 0 || y >= height || z < 0 || z >= depth) {
                 return;

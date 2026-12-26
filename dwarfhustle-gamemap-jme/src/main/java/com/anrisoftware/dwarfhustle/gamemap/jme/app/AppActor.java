@@ -51,6 +51,7 @@ import com.anrisoftware.dwarfhustle.model.api.objects.MapChunk;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.WorldMap;
+import com.anrisoftware.dwarfhustle.model.db.cache.CacheGetMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage.CacheErrorMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
@@ -101,8 +102,6 @@ public class AppActor {
 
     public static final int ID = KEY.hashCode();
 
-    private static final String CHECK_GAMEMAP_CACHED_TIMER = "CHECK_GAMEMAP_CACHED_TIMER";
-
     @RequiredArgsConstructor
     @ToString
     private static class InitialStateMessage extends Message {
@@ -140,6 +139,11 @@ public class AppActor {
     @ToString(callSuper = true)
     private static class WrappedAssetsCacheResponse extends Message {
         private final AssetsResponseMessage<?> response;
+    }
+
+    @RequiredArgsConstructor
+    @ToString(callSuper = true)
+    private static class SetupGameMessage extends Message {
     }
 
     /**
@@ -215,7 +219,7 @@ public class AppActor {
     private static CompletionStage<ActorRef<Message>> createStringsCache(Injector injector, ActorSystemProvider actor,
             CompletionStage<ObjectsGetter> og, CompletionStage<ObjectsSetter> os) {
         var task = StringObjectsJcsCacheActor.create(injector, ofSeconds(1), og, os);
-        return task.whenComplete((ret, ex) -> {
+        return task.whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("Error create cache " + StringObjectsJcsCacheActor.ID, ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -227,7 +231,7 @@ public class AppActor {
 
     private static CompletionStage<ActorRef<Message>> createSunActor(Injector injector, ActorSystemProvider actor) {
         var task = SunActor.create(injector, ACTOR_TIMEOUT);
-        return task.whenComplete((ret, ex) -> {
+        return task.whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("SunActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -241,7 +245,7 @@ public class AppActor {
             ObjectsGetter og, ObjectsSetter os) {
         var task = StoredObjectsJcsCacheActor.create(injector, ACTOR_TIMEOUT, supplyAsync(() -> og),
                 supplyAsync(() -> os));
-        return task.whenComplete((ret, ex) -> {
+        return task.whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("ObjectsJcsCacheActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -254,7 +258,7 @@ public class AppActor {
     private static CompletionStage<ActorRef<Message>> createMaterialAssetsCacheActor(Injector injector,
             ActorSystemProvider actor) {
         var task = MaterialAssetsCacheActor.create(injector, ACTOR_TIMEOUT);
-        return task.whenComplete((ret, ex) -> {
+        return task.whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("MaterialAssetsCacheActor.create", ex);
             } else {
@@ -266,7 +270,7 @@ public class AppActor {
     private static CompletionStage<ActorRef<Message>> createModelsAssetsCacheActor(Injector injector,
             ActorSystemProvider actor) {
         var task = ModelsAssetsCacheActor.create(injector, ACTOR_TIMEOUT);
-        return task.whenComplete((ret, ex) -> {
+        return task.whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("ModelsAssetsCacheActor.create", ex);
             } else {
@@ -277,7 +281,7 @@ public class AppActor {
 
     private static CompletionStage<ActorRef<Message>> createPowerLoom(Injector injector, ActorSystemProvider actor) {
         return PowerLoomKnowledgeActor.create(injector, ofSeconds(1), actor.getActorAsync(KnowledgeJcsCacheActor.ID),
-                actor.getObjectGetterAsync(KnowledgeJcsCacheActor.ID)).whenComplete((ret, ex) -> {
+                actor.getObjectGetterAsync(KnowledgeJcsCacheActor.ID)).whenComplete((_, ex) -> {
                     if (ex != null) {
                         log.error("Error PowerLoomKnowledgeActor.create", ex);
                         actor.tell(new AppErrorMessage(ex));
@@ -289,7 +293,7 @@ public class AppActor {
 
     private static CompletionStage<ActorRef<Message>> createKnowledgeCache(Injector injector,
             ActorSystemProvider actor) {
-        return KnowledgeJcsCacheActor.create(injector, ofSeconds(10)).whenComplete((ret, ex) -> {
+        return KnowledgeJcsCacheActor.create(injector, ofSeconds(10)).whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("Error KnowledgeJcsCacheActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -300,7 +304,7 @@ public class AppActor {
     }
 
     private static CompletionStage<ActorRef<Message>> createConsole(Injector injector, ActorSystemProvider actor) {
-        return ConsoleActor.create(injector, ACTOR_TIMEOUT).whenComplete((ret, ex) -> {
+        return ConsoleActor.create(injector, ACTOR_TIMEOUT).whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("ConsoleActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -312,7 +316,7 @@ public class AppActor {
 
     private static CompletionStage<ActorRef<Message>> createGameTickActor(Injector injector,
             ActorSystemProvider actor) {
-        return GameTickActor.create(injector, ACTOR_TIMEOUT).whenComplete((ret, ex) -> {
+        return GameTickActor.create(injector, ACTOR_TIMEOUT).whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("GameTickActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -405,6 +409,10 @@ public class AppActor {
     private Behavior<Message> onInitialState(InitialStateMessage m) {
         log.trace("onInitialState");
         loadKnowledge(m.knowledgeActor);
+        CacheGetMessage.askCacheGet(actor.getActor(StoredObjectsJcsCacheActor.ID), WorldMap.OBJECT_TYPE, 0,
+                Duration.ofSeconds(1), actor.getScheduler(), (o) -> {
+                    System.out.println(o); // TODO
+                });
         return buffer.unstashAll(getInitialBehavior()//
                 .build());
     }

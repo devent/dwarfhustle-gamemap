@@ -20,8 +20,6 @@ package com.anrisoftware.dwarfhustle.gamemap.model.cache
 import static org.hamcrest.MatcherAssert.assertThat
 import static org.hamcrest.Matchers.notNullValue
 
-import java.time.Duration
-
 import org.apache.commons.jcs3.JCS
 
 import com.anrisoftware.dwarfhustle.model.db.cache.JcsCacheConfig
@@ -39,8 +37,8 @@ class AppCachesConfig {
     def create(File parentDir) {
         assertThat(parentDir, notNullValue())
         def config = new Properties()
-        def params = [:]
-        params.stored_objects = [:]
+        def params = [: ]
+        params.stored_objects = [: ]
         params.stored_objects.cache_name = "stored_objects"
         params.stored_objects.max_objects = 10000
         params.stored_objects.is_eternal = false
@@ -50,7 +48,7 @@ class AppCachesConfig {
         params.stored_objects.have_file_aux = true
         params.stored_objects.parent_dir = parentDir
         //
-        params.map_objects = [:]
+        params.map_objects = [: ]
         params.map_objects.cache_name = "map_objects"
         params.map_objects.max_objects = 10000
         params.map_objects.is_eternal = false
@@ -60,7 +58,7 @@ class AppCachesConfig {
         params.map_objects.have_file_aux = true
         params.map_objects.parent_dir = parentDir
         //
-        params.knowledge = [:]
+        params.knowledge = [: ]
         params.knowledge.cache_name = "knowledge"
         params.knowledge.max_objects = 10000
         params.knowledge.is_eternal = true
@@ -70,7 +68,7 @@ class AppCachesConfig {
         params.knowledge.have_file_aux = true
         params.knowledge.parent_dir = parentDir
         //
-        params.chunks = [:]
+        params.chunks = [: ]
         params.chunks.cache_name = "chunks"
         params.chunks.max_objects = 108250
         params.chunks.is_eternal = true
@@ -82,5 +80,7 @@ class AppCachesConfig {
         //
         JcsCacheConfig.createCaches(config, params)
         JCS.setConfigProperties(config);
+        println "AppCachesConfig"
+        config.keySet().forEach(c -> println("$c = ${config.get(c)}"))
     }
 }

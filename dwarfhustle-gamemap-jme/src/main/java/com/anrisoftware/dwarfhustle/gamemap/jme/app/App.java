@@ -38,6 +38,7 @@ import java.util.concurrent.CompletionStage;
 import javax.imageio.ImageIO;
 
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.jcs3.JCS;
 
 import com.anrisoftware.dwarfhustle.gamemap.jme.terrain.DebugCoordinateAxesState;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.AppCommand;
@@ -171,11 +172,10 @@ public class App extends SimpleApplication {
         log.debug("simpleInitApp");
         createDb();
         createApp();
-        createPanel();
     }
 
     private void createApp() {
-        AppActor.create(injector, ofSeconds(1), command, soStorage, goStorage, wm, gm).whenComplete((ret, ex) -> {
+        AppActor.create(injector, ofSeconds(1), command, soStorage, goStorage, wm, gm).whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("AppActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));
@@ -211,9 +211,6 @@ public class App extends SimpleApplication {
         storages.put(mapId, storage);
     }
 
-    private void createPanel() {
-    }
-
     private void attachGui(ActorRef<Message> receiver) {
         CompletionStage<AttachGuiFinishedMessage> result = ask(receiver, AttachGuiMessage::new, ofMinutes(1),
                 actor.getActorSystem().scheduler());
@@ -239,6 +236,8 @@ public class App extends SimpleApplication {
         gsp.get().windowFullscreen.set(context.getSettings().isFullscreen());
         gsp.save();
         actor.get().tell(new ShutdownMessage());
+        actor.shutdownWait();
+        JCS.shutdown();
         super.stop(waitFor);
     }
 

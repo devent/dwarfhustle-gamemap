@@ -89,7 +89,7 @@ public class TerrainGrid {
         }
     }
 
-    public void rebuildVisibleChunks(int layer, MapImageLoader.MapData map, int startX, int startZ, int visibleWidth,
+    public void rebuildVisibleChunks(int layer, TerrainMapData map, int startX, int startZ, int visibleWidth,
             int visibleHeight, float cameraHeight) {
         root.detachAllChildren();
 
@@ -107,11 +107,11 @@ public class TerrainGrid {
             int depth = renderLayer - layer;
             float perspectiveScale = (cameraHeight + depth) / cameraHeight;
 
-            int layerWidth = Math.min(map.width, Math.max(1, (int) Math.ceil(visibleWidth * perspectiveScale)));
-            int layerHeight = Math.min(map.height, Math.max(1, (int) Math.ceil(visibleHeight * perspectiveScale)));
+            int layerWidth = Math.min(map.getWidth(), Math.max(1, (int) Math.ceil(visibleWidth * perspectiveScale)));
+            int layerHeight = Math.min(map.getHeight(), Math.max(1, (int) Math.ceil(visibleHeight * perspectiveScale)));
 
-            int layerStartX = clamp(Math.round(baseCenterX - layerWidth / 2f), 0, map.width - layerWidth);
-            int layerStartZ = clamp(Math.round(baseCenterZ - layerHeight / 2f), 0, map.height - layerHeight);
+            int layerStartX = clamp(Math.round(baseCenterX - layerWidth / 2f), 0, map.getWidth() - layerWidth);
+            int layerStartZ = clamp(Math.round(baseCenterZ - layerHeight / 2f), 0, map.getHeight() - layerHeight);
 
             Node layerNode = new Node("terrainLayer_" + renderLayer);
             layerNode.setLocalTranslation(layerStartX - startX, 0f, layerStartZ - startZ);
@@ -134,16 +134,16 @@ public class TerrainGrid {
         }
     }
 
-    private TerrainChunk buildChunk(int chunkX, int chunkZ, int renderLayer, int currentLayer,
-            MapImageLoader.MapData map, int layerStartX, int layerStartZ, int chunkWidth, int chunkHeight) {
+    private TerrainChunk buildChunk(int chunkX, int chunkZ, int renderLayer, int currentLayer, TerrainMapData map,
+            int layerStartX, int layerStartZ, int chunkWidth, int chunkHeight) {
 
         TerrainChunk chunk = new TerrainChunk(chunkX - layerStartX, chunkZ - layerStartZ, chunkX, chunkZ, chunkWidth,
                 chunkHeight);
 
         Map<Integer, OpaqueMeshData> opaqueByType = new HashMap<>();
 
-        int chunkEndX = Math.min(chunkX + chunkWidth, map.width);
-        int chunkEndZ = Math.min(chunkZ + chunkHeight, map.height);
+        int chunkEndX = Math.min(chunkX + chunkWidth, map.getWidth());
+        int chunkEndZ = Math.min(chunkZ + chunkHeight, map.getHeight());
 
         Map<Integer, List<Vector3f>> surfaceVertsByType = new HashMap<>();
         Map<Integer, List<Integer>> surfaceIndicesByType = new HashMap<>();
@@ -242,7 +242,7 @@ public class TerrainGrid {
         return chunk;
     }
 
-    private int findVisibleBlockAbove(MapImageLoader.MapData map, int x, int z, int renderLayer, int currentLayer) {
+    private int findVisibleBlockAbove(TerrainMapData map, int x, int z, int renderLayer, int currentLayer) {
         for (int y = renderLayer - 1; y >= currentLayer; y--) {
             int aboveType = map.getTerrainType(x, z, y);
             if (aboveType != MapImageLoader.VACUUM) {
@@ -460,8 +460,7 @@ public class TerrainGrid {
         return mat;
     }
 
-    private boolean isCoveredByHigherNonVacuum(MapImageLoader.MapData map, int x, int z, int renderLayer,
-            int currentLayer) {
+    private boolean isCoveredByHigherNonVacuum(TerrainMapData map, int x, int z, int renderLayer, int currentLayer) {
         for (int y = renderLayer - 1; y >= currentLayer; y--) {
             int aboveType = map.getTerrainType(x, z, y);
             if (aboveType == MapImageLoader.VACUUM) {
@@ -472,8 +471,9 @@ public class TerrainGrid {
         return false;
     }
 
-    private boolean sameTerrainAt(MapImageLoader.MapData map, int x, int z, int layer, int terrainType) {
-        return x >= 0 && x < map.width && z >= 0 && z < map.height && map.getTerrainType(x, z, layer) == terrainType;
+    private boolean sameTerrainAt(TerrainMapData map, int x, int z, int layer, int terrainType) {
+        return x >= 0 && x < map.getWidth() && z >= 0 && z < map.getHeight()
+                && map.getTerrainType(x, z, layer) == terrainType;
     }
 
     private static void appendBlockExposedFaces(OpaqueMeshData mesh, float x, float y, float z, boolean left,
