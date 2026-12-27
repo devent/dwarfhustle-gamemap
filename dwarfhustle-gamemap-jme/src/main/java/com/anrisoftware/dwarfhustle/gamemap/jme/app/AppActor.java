@@ -18,6 +18,8 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
+import static com.anrisoftware.dwarfhustle.model.api.objects.StringObject.STRING_OBJECT_TYPE;
+import static com.anrisoftware.dwarfhustle.model.db.cache.CacheGetMessage.askCacheGet;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.time.Duration.ofSeconds;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
@@ -39,7 +41,7 @@ import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadModelsMessage.Loa
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadModelsMessage.LoadModelsSuccessMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadTexturesMessage.LoadTexturesErrorMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadTexturesMessage.LoadTexturesSuccessMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadWorldMessage;
+import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadedGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetWorldMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
@@ -50,8 +52,9 @@ import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapChunk;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
+import com.anrisoftware.dwarfhustle.model.api.objects.StringObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.WorldMap;
-import com.anrisoftware.dwarfhustle.model.db.cache.CacheGetMessage;
+import com.anrisoftware.dwarfhustle.model.db.cache.CacheGetBulkMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage.CacheErrorMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
@@ -86,7 +89,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Acts on the messages:
  * <ul>
- * <li>{@link LoadWorldMessage}</li>
+ * <li>{@link LoadedGameMapMessage}</li>
  * </ul>
  *
  * @author Erwin Müller, {@code <erwin@muellerpublic.de>}
@@ -94,7 +97,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class AppActor {
 
-    private static final Duration ACTOR_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration ACTOR_TIMEOUT = ofSeconds(30);
 
     public static final ServiceKey<Message> KEY = ServiceKey.create(Message.class, AppActor.class.getSimpleName());
 
@@ -105,6 +108,7 @@ public class AppActor {
     @RequiredArgsConstructor
     @ToString
     private static class InitialStateMessage extends Message {
+        public final AppState appState;
         public final ActorRef<Message> objectsActor;
         public final ActorRef<Message> stringsActor;
         public final ActorRef<Message> knowledgeActor;
@@ -159,17 +163,17 @@ public class AppActor {
     /**
      * Creates the {@link AppActor}.
      */
-    public static CompletionStage<ActorRef<Message>> create(Injector injector, Duration timeout, AppCommand command,
-            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage, WorldMap wm, GameMap gm) {
+    public static CompletionStage<ActorRef<Message>> create(Injector injector, Duration timeout, AppState appState,
+            AppCommand command, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
         var system = injector.getInstance(ActorSystemProvider.class).getActorSystem();
         return createNamedActor(system, timeout, ID, KEY, NAME,
-                create(injector, command, soStorage, goStorage, wm, gm));
+                create(injector, appState, command, soStorage, goStorage));
     }
 
-    private static Behavior<Message> create(Injector injector, AppCommand command, StringsLuceneStorage soStorage,
-            RocksDbObjectsStore goStorage, WorldMap wm, GameMap gm) {
+    private static Behavior<Message> create(Injector injector, AppState appState, AppCommand command,
+            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
         return Behaviors.withTimers(timer -> Behaviors.withStash(100, stash -> Behaviors.setup(context -> {
-            context.pipeToSelf(createActors(injector, command, context, soStorage, goStorage, wm, gm),
+            context.pipeToSelf(createActors(injector, appState, command, context, soStorage, goStorage),
                     (result, cause) -> {
                         if (cause == null) {
                             return result;
@@ -182,16 +186,15 @@ public class AppActor {
         })));
     }
 
-    private static CompletionStage<Message> createActors(Injector injector, AppCommand command,
-            ActorContext<Message> context, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage, WorldMap wm,
-            GameMap gm) {
-        return CompletableFuture.supplyAsync(() -> createActors0(injector, command, soStorage, goStorage, wm, gm),
+    private static CompletionStage<Message> createActors(Injector injector, AppState appState, AppCommand command,
+            ActorContext<Message> context, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
+        return CompletableFuture.supplyAsync(() -> createActors0(injector, appState, command, soStorage, goStorage),
                 context.getExecutionContext());
     }
 
     @SneakyThrows
-    private static Message createActors0(Injector injector, AppCommand command, StringsLuceneStorage soStorage,
-            RocksDbObjectsStore goStorage, WorldMap wm, GameMap gm) {
+    private static Message createActors0(Injector injector, AppState appState, AppCommand command,
+            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
         injector.getInstance(AppCachesConfig.class).create(command.getGamedir());
         var actor = injector.getInstance(ActorSystemProvider.class);
         CompletableFuture.allOf( //
@@ -206,7 +209,7 @@ public class AppActor {
                 createGameTickActor(injector, actor).toCompletableFuture() //
         ).//
                 toCompletableFuture().get(30, TimeUnit.SECONDS);
-        return new InitialStateMessage(actor.getActorAsyncNow(StoredObjectsJcsCacheActor.ID),
+        return new InitialStateMessage(appState, actor.getActorAsyncNow(StoredObjectsJcsCacheActor.ID),
                 actor.getActorAsyncNow(StringObjectsJcsCacheActor.ID),
                 actor.getActorAsyncNow(PowerLoomKnowledgeActor.ID));
     }
@@ -371,6 +374,8 @@ public class AppActor {
 
     private TerrainKnowledge terrainKnowledge;
 
+    private InitialStateMessage im;
+
     /**
      * Stash behavior. Returns a behavior for the messages:
      *
@@ -408,20 +413,33 @@ public class AppActor {
      */
     private Behavior<Message> onInitialState(InitialStateMessage m) {
         log.trace("onInitialState");
+        this.im = m;
         loadKnowledge(m.knowledgeActor);
-        CacheGetMessage.askCacheGet(actor.getActor(StoredObjectsJcsCacheActor.ID), WorldMap.OBJECT_TYPE, 0,
-                Duration.ofSeconds(1), actor.getScheduler(), (o) -> {
-                    System.out.println(o); // TODO
+        askCacheGet(actor.getActor(StoredObjectsJcsCacheActor.ID), WorldMap.OBJECT_TYPE, 0, ofSeconds(1),
+                actor.getScheduler(), (ret1) -> {
+                    final var wm = (WorldMap) ret1;
+                    askCacheGet(actor.getActor(StoredObjectsJcsCacheActor.ID), GameMap.OBJECT_TYPE, wm.getCurrentMap(),
+                            ofSeconds(1), actor.getScheduler(), (ret2) -> {
+                                final var gm = (GameMap) ret2;
+                                this.context.getSelf().tell(new LoadedGameMapMessage(wm, gm));
+                            });
                 });
         return buffer.unstashAll(getInitialBehavior()//
                 .build());
     }
 
     /**
-     * @see LoadWorldMessage
+     * @see LoadedGameMapMessage
      */
-    private Behavior<Message> onLoadWorld(LoadWorldMessage m) {
-        log.trace("onLoadWorld {}", m);
+    @SneakyThrows
+    private Behavior<Message> onLoadedGameMapMessage(LoadedGameMapMessage m) {
+        log.trace("onLoadedGameMapMessage {}", m);
+        CacheGetBulkMessage.askCacheGetBulk(actor.getActor(StringObjectsJcsCacheActor.ID), STRING_OBJECT_TYPE,
+                ofSeconds(1), actor.getScheduler(), (ret) -> {
+                    final var wmname = (StringObject) ret.get(0);
+                    final var gmname = (StringObject) ret.get(1);
+                    app.enqueue(() -> im.appState.setTitle(wmname.getS(), gmname.getS()));
+                }, m.wm.getName(), m.gm.getName());
         return Behaviors.same();
     }
 
@@ -546,7 +564,7 @@ public class AppActor {
      * Returns a behavior for the messages:
      *
      * <ul>
-     * <li>{@link LoadWorldMessage}
+     * <li>{@link LoadedGameMapMessage}
      * <li>{@link SetWorldMapMessage}
      * <li>{@link ShutdownMessage}
      * <li>{@link SetVisibleDepthLayersMessage}
@@ -558,7 +576,7 @@ public class AppActor {
      */
     private BehaviorBuilder<Message> getInitialBehavior() {
         return Behaviors.receive(Message.class)//
-                .onMessage(LoadWorldMessage.class, this::onLoadWorld)//
+                .onMessage(LoadedGameMapMessage.class, this::onLoadedGameMapMessage)//
                 .onMessage(SetWorldMapMessage.class, this::onSetWorldMap)//
                 .onMessage(ShutdownMessage.class, this::onShutdown)//
                 .onMessage(SetVisibleDepthLayersMessage.class, this::onSetVisibleDepthLayers)//

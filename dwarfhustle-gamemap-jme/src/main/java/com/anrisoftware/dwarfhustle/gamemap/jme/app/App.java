@@ -134,6 +134,8 @@ public class App extends SimpleApplication {
 
     private GameMap gm;
 
+    private AppState appState;
+
     public App() {
         super(new StatsAppState(), new ConstantVerifierState(), new DebugKeysAppState());
     }
@@ -149,6 +151,8 @@ public class App extends SimpleApplication {
     private void setupApp() {
         this.injector = parent.createChildInjector(new GamemapJmeModule(this));
         getStateManager().attach(injector.getInstance(DebugCoordinateAxesState.class));
+        this.appState = injector.getInstance(AppState.class);
+        getStateManager().attach(appState);
         gsp.load();
         setShowSettings(false);
         var s = new AppSettings(true);
@@ -175,7 +179,7 @@ public class App extends SimpleApplication {
     }
 
     private void createApp() {
-        AppActor.create(injector, ofSeconds(1), command, soStorage, goStorage, wm, gm).whenComplete((_, ex) -> {
+        AppActor.create(injector, ofSeconds(1), appState, command, soStorage, goStorage).whenComplete((_, ex) -> {
             if (ex != null) {
                 log.error("AppActor.create", ex);
                 actor.tell(new AppErrorMessage(ex));

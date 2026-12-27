@@ -17,22 +17,23 @@
  */
 package com.anrisoftware.dwarfhustle.gamemap.model.messages;
 
-import java.io.File;
-
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
+import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
+import com.anrisoftware.dwarfhustle.model.api.objects.WorldMap;
 
 import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 
 /**
- * Message to load a world from the directory. The directory must contain the
- * JCS having the generated map and the database.
+ * World and current map was loaded message.
  *
  * @author Erwin Müller {@literal <erwin@mullerlpublic.de}
  */
 @RequiredArgsConstructor
-@ToString(callSuper = true)
-public class LoadWorldMessage extends Message {
+@ToString
+public class LoadedGameMapMessage extends Message {
 
-	public final File dir;
+    public final WorldMap wm;
+
+    public final GameMap gm;
 }
