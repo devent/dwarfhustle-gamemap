@@ -22,9 +22,6 @@ import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcX;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcY;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcZ;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.setGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.getChunk;
-import static com.anrisoftware.dwarfhustle.model.db.buffers.MapChunkBuffer.findBlock;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.time.Duration.ofMillis;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
@@ -34,6 +31,8 @@ import java.util.Locale;
 import java.util.concurrent.CompletionStage;
 
 import org.eclipse.collections.api.factory.primitive.IntLists;
+import org.eclipse.collections.api.list.ListIterable;
+import org.eclipse.collections.api.list.primitive.ImmutableIntList;
 import org.lable.oss.uniqueid.IDGenerator;
 
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.ObjectTypeNameSetMessage;
@@ -41,7 +40,7 @@ import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetMultiBlockSelectin
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
 import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
-import com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos;
+import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.IdsObjectsProvider.IdsObjects;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeObject;
@@ -49,7 +48,6 @@ import com.anrisoftware.dwarfhustle.model.api.objects.NamedObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.StringObject;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StringObjectsJcsCacheActor;
@@ -82,7 +80,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class ObjectInsertActor {
 
-    private static final Duration KNOWLEDGE_GET_TIMEOUT = ofMillis(100);
+    private static final Duration ASK_TIMEOUT = ofMillis(100);
 
     public static final ServiceKey<Message> KEY = ServiceKey.create(Message.class,
             ObjectInsertActor.class.getSimpleName());
@@ -96,8 +94,6 @@ public class ObjectInsertActor {
     private static class InitialStateMessage extends Message {
         public final ObjectsGetter og;
         public final ObjectsSetter os;
-        public final ObjectsGetter cg;
-        public final ObjectsSetter cs;
         public final KnowledgeGetter ko;
         public final ObjectsGetter mg;
         public final ObjectsSetter ms;
@@ -170,13 +166,11 @@ public class ObjectInsertActor {
         try {
             final var og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
             final var os = actor.getObjectSetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-            final var cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
-            final var cs = actor.getObjectSetterAsyncNow(MapChunksJcsCacheActor.ID);
             final var ko = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
             final var mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
             final var ms = actor.getObjectSetterAsyncNow(MapObjectsJcsCacheActor.ID);
             final var ss = actor.getObjectSetterAsyncNow(StringObjectsJcsCacheActor.ID);
-            return new InitialStateMessage(og, os, cg, cs, ko, mg, ms, ss);
+            return new InitialStateMessage(og, os, ko, mg, ms, ss);
         } catch (final Exception ex) {
             return new SetupErrorMessage(ex);
         }
@@ -276,27 +270,31 @@ public class ObjectInsertActor {
      */
     private Behavior<Message> onObjectTypeNameSet(ObjectTypeNameSetMessage m) {
         log.debug("onObjectTypeNameSet {}", m);
-        val gm = getGameMap(is.og, gs.get().currentMap.get());
+        val gm = getGameMap(is.og, gs.get().currentMap.get()).orElseThrow();
         val selected = IntLists.immutable.ofAll(gm.getSelectedBlocks());
-        gm.clearSelectedBlocks();
-        setGameMap(is.os, gm);
-        val root = getChunk(is.cg, 0);
-        askKnowledgeObjects(actor.getActorSystem(), KNOWLEDGE_GET_TIMEOUT, m.type).whenComplete((list, ex) -> {
-            val ko = list.detect(k -> k.getName().equalsIgnoreCase(m.name));
-            for (final var it = selected.intIterator(); it.hasNext();) {
-                final int index = it.next();
-                final int x = calcX(index, gm.getWidth(), 0), y = calcY(index, gm.getWidth(), 0),
-                        z = calcZ(index, gm.getWidth(), gm.getHeight(), 0);
-                val pos = new GameBlockPos(x, y, z);
-                val mb = findBlock(root, pos, is.cg);
-                actor.tell(new InsertObjectMessage<>(objectsInsertAdapter, gm.getId(), mb.getParent(), ko, pos, go -> {
-                    if (go instanceof NamedObject no) {
-                        createName(no, ko);
-                    }
-                }));
+        askKnowledgeObjects(actor.getActorSystem(), ASK_TIMEOUT, m.type).whenComplete((list, ex) -> {
+            if (ex != null) {
+                log.error("onObjectTypeNameSet", ex);
+                return;
             }
+            doInsertObject(m.name, gm, selected, list);
         });
         return Behaviors.same();
+    }
+
+    private void doInsertObject(String name, GameMap gm, ImmutableIntList selected,
+            ListIterable<KnowledgeObject> list) {
+        val ko = list.detect(k -> k.getName().equalsIgnoreCase(name));
+        for (final var it = selected.intIterator(); it.hasNext();) {
+            final int index = it.next();
+            final int x = calcX(index, gm), y = calcY(index, gm), z = calcZ(index, gm);
+            val mb = gm.getMapBlock(x, y, z);
+            actor.tell(new InsertObjectMessage<>(objectsInsertAdapter, gm.getId(), ko, mb.getPos(), go -> {
+                if (go instanceof NamedObject no) {
+                    createName(no, ko);
+                }
+            }));
+        }
     }
 
     @SneakyThrows
@@ -321,7 +319,7 @@ public class ObjectInsertActor {
                 .onMessage(StartInsertObjectMessage.class, this::onStartInsertObject)//
                 .onMessage(StopInsertObjectMessage.class, this::onStopInsertObject)//
                 .onMessage(ObjectTypeNameSetMessage.class, this::onObjectTypeNameSet)//
-                .onMessage(WrappedInsertObjectResponse.class, m -> Behaviors.same())//
+                .onMessage(WrappedInsertObjectResponse.class, _ -> Behaviors.same())//
         ;
     }
 }

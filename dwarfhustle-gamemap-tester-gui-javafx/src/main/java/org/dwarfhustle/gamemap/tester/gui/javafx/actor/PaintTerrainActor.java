@@ -22,14 +22,6 @@ import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcX;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcY;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcZ;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.setGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockFlags.EMPTY;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.getChunk;
-import static com.anrisoftware.dwarfhustle.model.api.objects.MapChunk.setChunk;
-import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.calcOff;
-import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.isProp;
-import static com.anrisoftware.dwarfhustle.model.db.buffers.MapBlockBuffer.setMaterial;
-import static com.anrisoftware.dwarfhustle.model.db.buffers.MapChunkBuffer.findChunk;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.time.Duration.ofMillis;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
@@ -40,15 +32,18 @@ import java.util.concurrent.CompletionStage;
 
 import org.dwarfhustle.gamemap.tester.gui.javafx.messages.MaterialSetTriggeredMessage;
 import org.eclipse.collections.api.factory.primitive.IntLists;
+import org.eclipse.collections.api.list.ListIterable;
+import org.eclipse.collections.api.list.primitive.ImmutableIntList;
 
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetContinuedSelectingModeMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
 import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
+import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
+import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeObject;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.PowerLoomKnowledgeActor;
@@ -78,7 +73,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class PaintTerrainActor {
 
-    private static final Duration KNOWLEDGE_GET_TIMEOUT = ofMillis(100);
+    private static final Duration ASL_TIMEOUT = ofMillis(100);
 
     public static final ServiceKey<Message> KEY = ServiceKey.create(Message.class,
             PaintTerrainActor.class.getSimpleName());
@@ -92,8 +87,6 @@ public class PaintTerrainActor {
     private static class InitialStateMessage extends Message {
         public final ObjectsGetter og;
         public final ObjectsSetter os;
-        public final ObjectsGetter cg;
-        public final ObjectsSetter cs;
         public final KnowledgeGetter ko;
         public final ObjectsGetter mg;
         public final ObjectsSetter ms;
@@ -161,12 +154,10 @@ public class PaintTerrainActor {
         try {
             final var og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
             final var os = actor.getObjectSetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-            final var cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
-            final var cs = actor.getObjectSetterAsyncNow(MapChunksJcsCacheActor.ID);
             final var ko = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
             final var mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
             final var ms = actor.getObjectSetterAsyncNow(MapObjectsJcsCacheActor.ID);
-            return new InitialStateMessage(og, os, cg, cs, ko, mg, ms);
+            return new InitialStateMessage(og, os, ko, mg, ms);
         } catch (final Exception ex) {
             return new SetupErrorMessage(ex);
         }
@@ -258,26 +249,28 @@ public class PaintTerrainActor {
      */
     private Behavior<Message> onMaterialSetTriggered(MaterialSetTriggeredMessage m) {
         log.debug("onMaterialSetTriggered {}", m);
-        val gm = getGameMap(is.og, gs.get().currentMap.get());
+        val gm = getGameMap(is.og, gs.get().currentMap.get()).orElseThrow();
         val selected = IntLists.immutable.ofAll(gm.getSelectedBlocks());
-        gm.clearSelectedBlocks();
-        setGameMap(is.os, gm);
-        askKnowledgeObjects(actor.getActorSystem(), KNOWLEDGE_GET_TIMEOUT, m.type).whenComplete((list, ex) -> {
-            val foundko = list.detect(ko -> ko.getName().equalsIgnoreCase(m.material));
-            for (final var it = selected.intIterator(); it.hasNext();) {
-                val index = it.next();
-                final int w = gm.getWidth();
-                final int x = calcX(index, w, 0), y = calcY(index, gm.getWidth(), 0);
-                int z = calcZ(index, gm.getWidth(), gm.getHeight(), 0);
-                val chunk = findChunk(getChunk(is.cg, 0), x, y, z, is.cg);
-                if (isProp(chunk.getBlocks(), calcOff(chunk, x, y, z), EMPTY)) {
-                    z += 1;
-                }
-                setMaterial(chunk.getBlocks(), calcOff(chunk, x, y, z), foundko.getKid());
-                setChunk(is.cs, chunk);
+        askKnowledgeObjects(actor.getActorSystem(), ASL_TIMEOUT, m.type).whenComplete((list, ex) -> {
+            if (ex != null) {
+                log.error("onMaterialSetTriggered", ex);
+                return;
             }
+            onUpdateMaterial(m.material, gm, selected, list);
         });
         return Behaviors.same();
+    }
+
+    private void onUpdateMaterial(String material, GameMap gm, ImmutableIntList selected,
+            ListIterable<KnowledgeObject> list) {
+        val foundko = list.detect(ko -> ko.getName().equalsIgnoreCase(material));
+        for (final var it = selected.intIterator(); it.hasNext();) {
+            val index = it.next();
+            final int x = calcX(index, gm), y = calcY(index, gm), z = calcZ(index, gm);
+            final var block = gm.getMapBlock(x, y, z);
+            block.setMaterial(foundko.getKid());
+            gm.setMapBlock(block);
+        }
     }
 
     /**

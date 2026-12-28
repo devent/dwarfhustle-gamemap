@@ -203,7 +203,7 @@ public class ObjectsButtonsActor extends AbstractPaneActor<ObjectsButtonsControl
     }
 
     private void collectObjects(Map<String, List<String>> typeObjects, KnowledgeGetter kg, String name, int type) {
-        collectObjects(typeObjects, kg, name, type, ko -> true);
+        collectObjects(typeObjects, kg, name, type, _ -> true);
     }
 
     private void collectObjects(Map<String, List<String>> typeObjects, KnowledgeGetter kg, String name, int type,

@@ -139,8 +139,8 @@ public class TimeButtonsActor extends AbstractPaneActor<TimeButtonsController> {
     @Override
     protected void currentMapSetup() {
         runFxThread(() -> {
-            val gm = getGameMap(og, currentMap);
-            val wm = getWorldMap(og, gm.getWorld());
+            val gm = getGameMap(og, currentMap).orElseThrow();
+            val wm = getWorldMap(og, gm.getWorld()).orElseThrow();
             is.controller.setTime(wm, gm, gs);
             is.controller.setSaveTime(TimeButtonsActor.this::saveTime);
         });
@@ -203,8 +203,8 @@ public class TimeButtonsActor extends AbstractPaneActor<TimeButtonsController> {
     }
 
     private void saveTime(ZonedDateTime time) {
-        val gm = getGameMap(og, currentMap);
-        val wm = getWorldMap(og, gm.getWorld());
+        val gm = getGameMap(og, currentMap).orElseThrow();
+        val wm = getWorldMap(og, gm.getWorld()).orElseThrow();
         wm.setTime(LocalDateTime.ofInstant(time.toInstant(), ZoneId.of("UTC+00:00")));
         os.set(WorldMap.OBJECT_TYPE, wm);
     }

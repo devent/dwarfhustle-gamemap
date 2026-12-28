@@ -295,10 +295,10 @@ public class TesterMainPanelActor extends AbstractPaneActor<TesterMainPaneContro
         log.debug("onSetGameMap {}", m);
         runFxThread(() -> {
             var controller = is.controller;
-            var gm = GameMap.getGameMap(og, m.gm);
-            val gms = getStringObject(sg, gm.getName());
-            var wm = WorldMap.getWorldMap(og, gm.getWorld());
-            val wms = getStringObject(sg, wm.getName());
+            var gm = GameMap.getGameMap(og, m.gm).orElseThrow();
+            val gms = getStringObject(sg, gm.getName()).orElseThrow();
+            var wm = WorldMap.getWorldMap(og, gm.getWorld()).orElseThrow();
+            val wms = getStringObject(sg, wm.getName()).orElseThrow();
             controller.setMap(wm, wms, gm, gms);
             controller.initListeners(() -> gm, this::saveGameMap);
         });
@@ -523,10 +523,10 @@ public class TesterMainPanelActor extends AbstractPaneActor<TesterMainPaneContro
     protected void updateGameTime() {
         if (currentMap != -1) {
             runFxThread(() -> {
-                val gm = getGameMap(og, currentMap);
-                val gms = getStringObject(sg, gm.getName());
-                var wm = WorldMap.getWorldMap(og, gm.getWorld());
-                val wms = getStringObject(sg, wm.getName());
+                val gm = getGameMap(og, currentMap).orElseThrow();
+                val gms = getStringObject(sg, gm.getName()).orElseThrow();
+                var wm = WorldMap.getWorldMap(og, gm.getWorld()).orElseThrow();
+                val wms = getStringObject(sg, wm.getName()).orElseThrow();
                 is.controller.setMap(wm, wms, gm, gms);
             });
         }

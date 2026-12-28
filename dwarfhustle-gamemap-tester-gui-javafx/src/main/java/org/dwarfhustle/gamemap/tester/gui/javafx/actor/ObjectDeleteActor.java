@@ -22,9 +22,7 @@ import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcX;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcY;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcZ;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
-import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.setGameMap;
 import static com.anrisoftware.dwarfhustle.model.objects.RetrieveObjectsMessage.askRetrieveObjects;
-import static java.time.Duration.ofMillis;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
 import java.time.Duration;
@@ -41,15 +39,16 @@ import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
 import com.anrisoftware.dwarfhustle.model.api.map.Block;
 import com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos;
+import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
-import com.anrisoftware.dwarfhustle.model.db.cache.MapChunksJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.PowerLoomKnowledgeActor;
 import com.anrisoftware.dwarfhustle.model.objects.DeleteBulkObjectsMessage;
 import com.anrisoftware.dwarfhustle.model.objects.ObjectResponseMessage;
+import com.anrisoftware.dwarfhustle.model.objects.RetrieveObjectsMessage.RetrieveObjectsErrorMessage;
 import com.anrisoftware.dwarfhustle.model.objects.RetrieveObjectsMessage.RetrieveObjectsSuccessMessage;
 import com.google.inject.Injector;
 import com.google.inject.assistedinject.Assisted;
@@ -75,7 +74,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class ObjectDeleteActor {
 
-    private static final Duration KNOWLEDGE_GET_TIMEOUT = ofMillis(100);
+    private static final Duration ASK_TIMEOUT = Duration.ofMillis(100);
 
     public static final ServiceKey<Message> KEY = ServiceKey.create(Message.class,
             ObjectDeleteActor.class.getSimpleName());
@@ -89,8 +88,6 @@ public class ObjectDeleteActor {
     private static class InitialStateMessage extends Message {
         public final ObjectsGetter og;
         public final ObjectsSetter os;
-        public final ObjectsGetter cg;
-        public final ObjectsSetter cs;
         public final KnowledgeGetter ko;
         public final ObjectsGetter mg;
         public final ObjectsSetter ms;
@@ -162,12 +159,10 @@ public class ObjectDeleteActor {
         try {
             final var og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
             final var os = actor.getObjectSetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-            final var cg = actor.getObjectGetterAsyncNow(MapChunksJcsCacheActor.ID);
-            final var cs = actor.getObjectSetterAsyncNow(MapChunksJcsCacheActor.ID);
             final var ko = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
             final var mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
             final var ms = actor.getObjectSetterAsyncNow(MapObjectsJcsCacheActor.ID);
-            return new InitialStateMessage(og, os, cg, cs, ko, mg, ms);
+            return new InitialStateMessage(og, os, ko, mg, ms);
         } catch (final Exception ex) {
             return new SetupErrorMessage(ex);
         }
@@ -259,29 +254,39 @@ public class ObjectDeleteActor {
      */
     private Behavior<Message> onSetSingleBlockSelectingFinished(SetSingleBlockSelectingFinishedMessage m) {
         log.debug("onSetSingleBlockSelectingFinished {}", m);
-        val gm = getGameMap(is.og, gs.get().currentMap.get());
+        val gm = getGameMap(is.og, gs.get().currentMap.get()).orElseThrow();
         val selected = IntLists.immutable.ofAll(gm.getSelectedBlocks());
         final int index = selected.getFirst();
-        gm.clearSelectedBlocks();
-        setGameMap(is.os, gm);
-        final int x = calcX(index, gm.getWidth(), 0), y = calcY(index, gm.getWidth(), 0),
-                z = calcZ(index, gm.getWidth(), gm.getHeight(), 0);
+        final int x = calcX(index, gm), y = calcY(index, gm), z = calcZ(index, gm);
         val pos = new GameBlockPos(x, y, z);
-        val ret = askRetrieveObjects(actor.getActorSystem(), gm.getId(), pos, Duration.ofMillis(100));
+        val ret = askRetrieveObjects(actor.getActorSystem(), gm.getId(), pos, ASK_TIMEOUT);
         ret.whenComplete((res, ex) -> {
-            if (res instanceof RetrieveObjectsSuccessMessage resm) {
-                MutableMultimap<Integer, Long> ids = Multimaps.mutable.list.empty();
-                for (val go : resm.objects) {
-                    if (go.getObjectType() != Block.OBJECT_TYPE) {
-                        ids.put(go.getObjectType(), go.getId());
-                    }
-                }
-                for (val key : ids.keysView()) {
-                    actor.tell(new DeleteBulkObjectsMessage<>(objectsDeleteAdapter, gm.getId(), key, ids.get(key)));
-                }
+            if (ex != null) {
+                log.error("onSetSingleBlockSelectingFinished", ex);
+                return;
             }
+            if (res instanceof RetrieveObjectsErrorMessage error) {
+                log.error("onSetSingleBlockSelectingFinished", error.ex);
+                return;
+            }
+            if (!(res instanceof RetrieveObjectsSuccessMessage success)) {
+                return;
+            }
+            doDelete(gm, success);
         });
         return Behaviors.same();
+    }
+
+    private void doDelete(GameMap gm, RetrieveObjectsSuccessMessage success) {
+        MutableMultimap<Integer, Long> ids = Multimaps.mutable.list.empty();
+        for (val go : success.objects) {
+            if (go.getObjectType() != Block.OBJECT_TYPE) {
+                ids.put(go.getObjectType(), go.getId());
+            }
+        }
+        for (val type : ids.keysView()) {
+            actor.tell(new DeleteBulkObjectsMessage<>(objectsDeleteAdapter, gm.getId(), type, ids.get(type)));
+        }
     }
 
     /**

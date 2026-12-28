@@ -199,8 +199,8 @@ public class TimeSetActor {
      */
     private Behavior<Message> onSetTimeSet(SetTimeSetMessage m) {
         log.trace("onSetTimeSet");
-        val gm = getGameMap(is.og, m.gm);
-        val wm = getWorldMap(is.og, gm.getWorld());
+        val gm = getGameMap(is.og, m.gm).orElseThrow();
+        val wm = getWorldMap(is.og, gm.getWorld()).orElseThrow();
         wm.setTime(m.time);
         is.os.set(WorldMap.OBJECT_TYPE, wm);
         return Behaviors.same();
