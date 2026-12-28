@@ -18,8 +18,9 @@
 package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
-import static com.anrisoftware.dwarfhustle.model.api.objects.StringObject.STRING_OBJECT_TYPE;
-import static com.anrisoftware.dwarfhustle.model.db.cache.CacheGetMessage.askCacheGet;
+import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.StringObject.getStringObject;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.time.Duration.ofSeconds;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
@@ -52,9 +53,6 @@ import com.anrisoftware.dwarfhustle.model.api.objects.GameMap;
 import com.anrisoftware.dwarfhustle.model.api.objects.MapChunk;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
-import com.anrisoftware.dwarfhustle.model.api.objects.StringObject;
-import com.anrisoftware.dwarfhustle.model.api.objects.WorldMap;
-import com.anrisoftware.dwarfhustle.model.db.cache.CacheGetBulkMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage.CacheErrorMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
@@ -109,8 +107,10 @@ public class AppActor {
     @ToString
     private static class InitialStateMessage extends Message {
         public final AppState appState;
-        public final ActorRef<Message> objectsActor;
-        public final ActorRef<Message> stringsActor;
+        public final ObjectsGetter og;
+        public final ObjectsSetter os;
+        public final ObjectsGetter sg;
+        public final ObjectsSetter ss;
         public final ActorRef<Message> knowledgeActor;
     }
 
@@ -209,8 +209,10 @@ public class AppActor {
                 createGameTickActor(injector, actor).toCompletableFuture() //
         ).//
                 toCompletableFuture().get(30, TimeUnit.SECONDS);
-        return new InitialStateMessage(appState, actor.getActorAsyncNow(StoredObjectsJcsCacheActor.ID),
-                actor.getActorAsyncNow(StringObjectsJcsCacheActor.ID),
+        return new InitialStateMessage(appState, actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID),
+                actor.getObjectSetterAsyncNow(StoredObjectsJcsCacheActor.ID),
+                actor.getObjectGetterAsyncNow(StringObjectsJcsCacheActor.ID),
+                actor.getObjectSetterAsyncNow(StringObjectsJcsCacheActor.ID),
                 actor.getActorAsyncNow(PowerLoomKnowledgeActor.ID));
     }
 
@@ -415,15 +417,9 @@ public class AppActor {
         log.trace("onInitialState");
         this.im = m;
         loadKnowledge(m.knowledgeActor);
-        askCacheGet(actor.getActor(StoredObjectsJcsCacheActor.ID), WorldMap.OBJECT_TYPE, 0, ofSeconds(1),
-                actor.getScheduler(), (ret1) -> {
-                    final var wm = (WorldMap) ret1;
-                    askCacheGet(actor.getActor(StoredObjectsJcsCacheActor.ID), GameMap.OBJECT_TYPE, wm.getCurrentMap(),
-                            ofSeconds(1), actor.getScheduler(), (ret2) -> {
-                                final var gm = (GameMap) ret2;
-                                this.context.getSelf().tell(new LoadedGameMapMessage(wm, gm));
-                            });
-                });
+        final var wm = getWorldMap(im.og, 0).orElseThrow();
+        final var gm = getGameMap(im.og, wm.getCurrentMap()).orElseThrow();
+        this.context.getSelf().tell(new LoadedGameMapMessage(wm, gm));
         return buffer.unstashAll(getInitialBehavior()//
                 .build());
     }
@@ -434,12 +430,9 @@ public class AppActor {
     @SneakyThrows
     private Behavior<Message> onLoadedGameMapMessage(LoadedGameMapMessage m) {
         log.trace("onLoadedGameMapMessage {}", m);
-        CacheGetBulkMessage.askCacheGetBulk(actor.getActor(StringObjectsJcsCacheActor.ID), STRING_OBJECT_TYPE,
-                ofSeconds(1), actor.getScheduler(), (ret) -> {
-                    final var wmname = (StringObject) ret.get(0);
-                    final var gmname = (StringObject) ret.get(1);
-                    app.enqueue(() -> im.appState.setTitle(wmname.getS(), gmname.getS()));
-                }, m.wm.getName(), m.gm.getName());
+        final var wmname = getStringObject(im.sg, m.wm.getName()).orElseThrow();
+        final var gmname = getStringObject(im.sg, m.gm.getName()).orElseThrow();
+        app.enqueue(() -> im.appState.setTitle(wmname.getS(), gmname.getS()));
         return Behaviors.same();
     }
 
@@ -520,7 +513,7 @@ public class AppActor {
             log.error("Error load knowledge", rm.error);
             actor.tell(new AppErrorMessage(rm.error));
             return Behaviors.stopped();
-        } else if (m.response instanceof KnowledgeResponseSuccessMessage rm) {
+        } else if (m.response instanceof KnowledgeResponseSuccessMessage _) {
             this.knowledgeLoaded = true;
         }
         return Behaviors.same();
@@ -540,9 +533,9 @@ public class AppActor {
             log.error("Error load models", rm.e);
             actor.tell(new AppErrorMessage(rm.e));
             return Behaviors.stopped();
-        } else if (m.response instanceof LoadTexturesSuccessMessage rm) {
+        } else if (m.response instanceof LoadTexturesSuccessMessage _) {
             this.texturesLoaded = true;
-        } else if (m.response instanceof LoadModelsSuccessMessage rm) {
+        } else if (m.response instanceof LoadModelsSuccessMessage _) {
             this.modelsLoaded = true;
         }
         return Behaviors.same();
