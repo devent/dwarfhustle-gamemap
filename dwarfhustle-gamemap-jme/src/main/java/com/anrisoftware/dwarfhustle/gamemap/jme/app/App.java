@@ -161,6 +161,7 @@ public class App extends SimpleApplication {
         s.setWidth(gsp.get().windowWidth.get());
         s.setHeight(gsp.get().windowHeight.get());
         s.setVSync(false);
+        s.setUseJoysticks(false);
         setLostFocusBehavior(LostFocusBehavior.PauseOnLostFocus);
         setSettings(s);
     }
