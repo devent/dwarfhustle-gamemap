@@ -156,8 +156,6 @@ public class ObservableGameSettings implements ObservableSettings<GameSettings> 
 
     public final LongProperty currentWorld;
 
-    public final LongProperty currentMap;
-
     public final IntegerProperty visibleDepthLayers;
 
     public final FloatProperty timeUpdateInterval;
@@ -192,7 +190,6 @@ public class ObservableGameSettings implements ObservableSettings<GameSettings> 
         this.timeUpdateInterval = JavaBeanFloatPropertyBuilder.create().bean(p).name("timeUpdateInterval").build();
         this.hideUndiscovered = JavaBeanBooleanPropertyBuilder.create().bean(p).name("hideUndiscovered").build();
         this.currentWorld = new SimpleLongProperty();
-        this.currentMap = new SimpleLongProperty();
         this.mouseEnteredGui = new SimpleBooleanProperty(false);
     }
 

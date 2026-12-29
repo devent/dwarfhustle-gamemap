@@ -22,6 +22,7 @@ import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcX;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcY;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcZ;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.time.Duration.ofMillis;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
@@ -249,7 +250,8 @@ public class PaintTerrainActor {
      */
     private Behavior<Message> onMaterialSetTriggered(MaterialSetTriggeredMessage m) {
         log.debug("onMaterialSetTriggered {}", m);
-        val gm = getGameMap(is.og, gs.get().currentMap.get()).orElseThrow();
+        final var wm = getWorldMap(is.og, 0).orElseThrow();
+        final var gm = getGameMap(is.og, wm.getCurrentMap()).orElseThrow();
         val selected = IntLists.immutable.ofAll(gm.getSelectedBlocks());
         askKnowledgeObjects(actor.getActorSystem(), ASL_TIMEOUT, m.type).whenComplete((list, ex) -> {
             if (ex != null) {

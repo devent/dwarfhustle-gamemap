@@ -57,16 +57,11 @@
         </dependency>
         <dependency>
             <groupId>com.google.auto.service</groupId>
-            <artifactId>auto-service</artifactId>
-            <scope>provided</scope>
+            <artifactId>auto-service-annotations</artifactId>
         </dependency>
         <dependency>
             <groupId>com.badlogicgames.ashley</groupId>
             <artifactId>ashley</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.github.palexdev</groupId>
-            <artifactId>scenicview</artifactId>
         </dependency>
         <dependency>
             <groupId>com.anrisoftware.jmejfx</groupId>
@@ -79,7 +74,7 @@
 		<dependency>
 		    <groupId>org.controlsfx</groupId>
 		    <artifactId>controlsfx</artifactId>
-		    <version>11.2.2</version>
+		    <version>11.2.7</version>
 		</dependency>
 		<dependency>
 		    <groupId>org.openjfx</groupId>

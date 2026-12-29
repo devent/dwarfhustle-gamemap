@@ -20,6 +20,7 @@ package com.anrisoftware.dwarfhustle.gui.javafx.actor;
 import static com.anrisoftware.dwarfhustle.gui.javafx.actor.AdditionalCss.ADDITIONAL_CSS;
 import static com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil.runFxThread;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 
 import java.time.Duration;
 import java.util.Map;
@@ -111,8 +112,6 @@ public class ObjectPanelActor extends AbstractPaneActor<ObjectPaneController> {
 
     private ObjectsGetter mg;
 
-    private long currentMap;
-
     private KnowledgeGetter kg;
 
     private long oldSelectedObject = 0;
@@ -132,11 +131,7 @@ public class ObjectPanelActor extends AbstractPaneActor<ObjectPaneController> {
         this.mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
         this.kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
         this.controller = is.controller;
-        this.currentMap = gs.get().currentMap.get();
         this.createdObjectPanes = IntObjectMaps.mutable.empty();
-        gs.get().currentMap.addListener((o, ov, nv) -> {
-            currentMap = nv.longValue();
-        });
         runFxThread(() -> {
             final var controller = is.controller;
         });
@@ -200,7 +195,8 @@ public class ObjectPanelActor extends AbstractPaneActor<ObjectPaneController> {
 
     @SneakyThrows
     private void updateObjectPane() {
-        val gm = getGameMap(og, currentMap).orElseThrow();
+        final var wm = getWorldMap(og, 0).orElseThrow();
+        final var gm = getGameMap(og, wm.getCurrentMap()).orElseThrow();
         val id = gm.getSelectedObjectId();
         runFxThread(() -> {
             if (oldSelectedObject != id) {

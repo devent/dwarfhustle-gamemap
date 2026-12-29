@@ -208,7 +208,11 @@ public class ObjectsButtonsActor extends AbstractPaneActor<ObjectsButtonsControl
 
     private void collectObjects(Map<String, List<String>> typeObjects, KnowledgeGetter kg, String name, int type,
             Predicate<KnowledgeObject> filter) {
-        var objects = kg.get(type);
+        var objects = kg.get(type).orElseThrow();
+        if (objects.objects.size() == 0) {
+            log.error("No knowledge objects for name {} and type {}", name, type);
+            return;
+        }
         List<String> objectNames = Lists.mutable.withInitialCapacity(objects.objects.size());
         typeObjects.put(name, objectNames);
         for (var ko : objects.objects) {

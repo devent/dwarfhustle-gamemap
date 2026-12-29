@@ -21,6 +21,7 @@ import static java.awt.image.BufferedImage.TYPE_INT_ARGB;
 import static java.util.Arrays.stream;
 import static javafx.embed.swing.SwingFXUtils.toFXImage;
 
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.util.Locale;
 import java.util.concurrent.Callable;
@@ -29,8 +30,6 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-
-import org.scenicview.utils.SwingFXUtils;
 
 import com.anrisoftware.resources.images.external.IconSize;
 import com.anrisoftware.resources.images.external.ImageResource;
@@ -41,6 +40,9 @@ import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.Control;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
 import lombok.SneakyThrows;
 
 /**
@@ -129,7 +131,14 @@ public class JavaFxUtil {
      * Returns a {@link ImageView} from the image resource.
      */
     public static ImageView toGraphicFromResource(ImageResource res) {
-        return new ImageView(SwingFXUtils.toFXImage(res.getBufferedImage(TYPE_INT_ARGB), null));
+        BufferedImage bufferedImage = res.getBufferedImage(BufferedImage.TYPE_INT_ARGB);
+        int width = bufferedImage.getWidth();
+        int height = bufferedImage.getHeight();
+        WritableImage image = new WritableImage(width, height);
+        PixelWriter writer = image.getPixelWriter();
+        int[] pixels = bufferedImage.getRGB(0, 0, width, height, null, 0, width);
+        writer.setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
+        return new ImageView(image);
     }
 
     /**

@@ -17,8 +17,11 @@
  */
 package com.anrisoftware.dwarfhustle.gamemap.jme.app;
 
+import org.dwarfhustle.gamemap.tester.gui.javafx.actor.DwarfhustleGamemapTesterGuiJavafxActorModule;
+
 import com.anrisoftware.dwarfhustle.gamemap.jme.lights.DwarfhustleGamemapJmeLightsModule;
 import com.anrisoftware.dwarfhustle.gamemap.jme.terrain.DwarfhustleGamemapJmeTerrainModule;
+import com.anrisoftware.dwarfhustle.gui.javafx.actor.DwarfhustleGamemapGuiJavafxUtilsModule;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.jme3.app.Application;
@@ -52,6 +55,9 @@ public class GamemapJmeModule extends AbstractModule {
         install(new DwarfhustleGamemapJmeAppModule());
         install(new DwarfhustleGamemapJmeTerrainModule());
         install(new DwarfhustleGamemapJmeLightsModule());
+        // Gui
+        install(new DwarfhustleGamemapTesterGuiJavafxActorModule());
+        install(new DwarfhustleGamemapGuiJavafxUtilsModule());
     }
 
     @Provides

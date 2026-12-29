@@ -20,6 +20,7 @@ package org.dwarfhustle.gamemap.tester.gui.javafx.actor;
 import static com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil.runFxThread;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
 import static com.anrisoftware.dwarfhustle.model.api.objects.StringObject.getStringObject;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static java.time.Duration.ofSeconds;
 import static java.time.temporal.ChronoUnit.NANOS;
 import static org.dwarfhustle.gamemap.tester.gui.javafx.actor.AdditionalCss.ADDITIONAL_CSS;
@@ -521,14 +522,12 @@ public class TesterMainPanelActor extends AbstractPaneActor<TesterMainPaneContro
 
     @Override
     protected void updateGameTime() {
-        if (currentMap != -1) {
-            runFxThread(() -> {
-                val gm = getGameMap(og, currentMap).orElseThrow();
-                val gms = getStringObject(sg, gm.getName()).orElseThrow();
-                var wm = WorldMap.getWorldMap(og, gm.getWorld()).orElseThrow();
-                val wms = getStringObject(sg, wm.getName()).orElseThrow();
-                is.controller.setMap(wm, wms, gm, gms);
-            });
-        }
+        final var wm = getWorldMap(og, 0).orElseThrow();
+        final var gm = getGameMap(og, wm.getCurrentMap()).orElseThrow();
+        final val gms = getStringObject(sg, gm.getName()).orElseThrow();
+        final val wms = getStringObject(sg, wm.getName()).orElseThrow();
+        runFxThread(() -> {
+            is.controller.setMap(wm, wms, gm, gms);
+        });
     }
 }

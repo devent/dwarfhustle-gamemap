@@ -185,8 +185,6 @@ public abstract class AbstractPaneActor<T> {
 
     protected Injector injector;
 
-    protected long currentMap = -1;
-
     public Behavior<Message> start(Injector injector) {
         this.injector = injector;
         return Behaviors.receive(Message.class)//
@@ -313,7 +311,6 @@ public abstract class AbstractPaneActor<T> {
 
     protected Behavior<Message> onStartTerrainForGameMap(StartTerrainForGameMapMessage m) {
         log.trace("onStartTerrainForGameMap {}", m);
-        this.currentMap = m.gm;
         currentMapSetup();
         return Behaviors.same();
     }

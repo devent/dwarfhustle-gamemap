@@ -44,7 +44,7 @@ public class TreeSaplingInfoPaneItem extends AbstractVegetationInfoPaneItem {
     @Override
     public void update(MapBlockItemWidgetController controller) {
         super.update(controller);
-        val klo = kg.get(KnowledgeTreeSapling.TYPE.hashCode());
+        val klo = kg.get(KnowledgeTreeSapling.TYPE.hashCode()).orElseThrow();
         var go = (TreeSapling) og.get(type, id).orElseThrow();
         var ko = klo.objects.detect(it -> it.getKid() == go.getKid());
         controller.objectInfoTitle.setText(ko.getName());

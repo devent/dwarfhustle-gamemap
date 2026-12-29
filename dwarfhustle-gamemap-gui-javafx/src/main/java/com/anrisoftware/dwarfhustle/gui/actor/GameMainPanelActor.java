@@ -28,7 +28,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.collections.impl.factory.Maps;
-import org.scenicview.ScenicView;
 
 import com.anrisoftware.dwarfhustle.gamemap.console.actor.OpenSceneMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.MapCursorUpdateMessage;
@@ -53,7 +52,6 @@ import com.anrisoftware.resources.images.external.IconSize;
 import com.anrisoftware.resources.images.external.Images;
 import com.anrisoftware.resources.texts.external.Texts;
 import com.google.inject.Injector;
-import com.jayfella.jme.jfx.JavaFxUI;
 import com.jme3.app.Application;
 
 import akka.actor.typed.ActorRef;
@@ -69,7 +67,7 @@ import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Noise main panel actor.
+ * Game main panel actor.
  *
  * @author Erwin Müller
  */
@@ -248,7 +246,7 @@ public class GameMainPanelActor extends AbstractPaneActor<MainPaneController> {
             if (scenicViewShown) {
                 return;
             }
-            ScenicView.show(JavaFxUI.getInstance().getScene());
+            // ScenicView.show(JavaFxUI.getInstance().getScene());
             app.setPauseOnLostFocus(false);
             scenicViewShown = true;
         });

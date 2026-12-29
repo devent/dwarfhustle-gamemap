@@ -20,6 +20,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.objectsmodel;
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
 import static com.anrisoftware.dwarfhustle.model.api.objects.MapBlockObjects.getMapBlockObjects;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
@@ -334,7 +335,7 @@ public class ObjectsModelActor {
         private void updateObject(MapBlockObjects mo, long id, int type) {
             final var object = (GameMapObject) is.og.get(type, id).orElseThrow();
             final var oid = object.getOid();
-            final var k = is.kg.get(oid);
+            final var k = is.kg.get(oid).orElseThrow();
             for (final var kv : k.objects) {
                 if (kv.getKid() == object.getKid()) {
                     if (object.getObjectType() == TreeSapling.OBJECT_TYPE) {
@@ -353,7 +354,7 @@ public class ObjectsModelActor {
             is.os.set(v.getObjectType(), v);
             if (v.getGrowth() > 1.0f) {
                 final String growsInto = kvv.getGrowsInto();
-                final var kgrowv = is.kg.get(KnowledgeTree.TYPE.hashCode()).objects
+                final var kgrowv = is.kg.get(KnowledgeTree.TYPE.hashCode()).orElseThrow().objects
                         .detect((it) -> it.getName().equalsIgnoreCase(growsInto));
                 is.oa.tell(new DeleteObjectMessage<>(objectsDeleteAdapter, gm, mo.getObjectType(), v.getId(), () -> {
                     is.oa.tell(new InsertObjectMessage<>(objectsInsertAdapter, gm, kgrowv, v.getPos(), (og) -> {
@@ -387,8 +388,8 @@ public class ObjectsModelActor {
 
     @SneakyThrows
     private void onUpdateModel0(GameTickMessage m) {
-        long gmid = gs.get().currentMap.get();
-        final var gm = getGameMap(is.og, gmid);
+        final var wm = getWorldMap(is.og, 0).orElseThrow();
+        final var gm = getGameMap(is.og, wm.getCurrentMap()).orElseThrow();
         // pool.invoke(new ObjectsSeedAction(gmid, map));
     }
 

@@ -63,7 +63,6 @@ import akka.actor.typed.javadsl.Behaviors;
 import akka.actor.typed.receptionist.ServiceKey;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
-import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -138,9 +137,9 @@ public class TimeButtonsActor extends AbstractPaneActor<TimeButtonsController> {
 
     @Override
     protected void currentMapSetup() {
+        final var wm = getWorldMap(og, 0).orElseThrow();
+        final var gm = getGameMap(og, wm.getCurrentMap()).orElseThrow();
         runFxThread(() -> {
-            val gm = getGameMap(og, currentMap).orElseThrow();
-            val wm = getWorldMap(og, gm.getWorld()).orElseThrow();
             is.controller.setTime(wm, gm, gs);
             is.controller.setSaveTime(TimeButtonsActor.this::saveTime);
         });
@@ -203,8 +202,7 @@ public class TimeButtonsActor extends AbstractPaneActor<TimeButtonsController> {
     }
 
     private void saveTime(ZonedDateTime time) {
-        val gm = getGameMap(og, currentMap).orElseThrow();
-        val wm = getWorldMap(og, gm.getWorld()).orElseThrow();
+        final var wm = getWorldMap(og, 0).orElseThrow();
         wm.setTime(LocalDateTime.ofInstant(time.toInstant(), ZoneId.of("UTC+00:00")));
         os.set(WorldMap.OBJECT_TYPE, wm);
     }

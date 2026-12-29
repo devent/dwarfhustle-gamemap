@@ -20,6 +20,7 @@ package com.anrisoftware.dwarfhustle.gui.javafx.actor;
 import static com.anrisoftware.dwarfhustle.gui.javafx.actor.AdditionalCss.ADDITIONAL_CSS;
 import static com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil.runFxThread;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 
 import java.time.Duration;
 import java.util.Map;
@@ -108,8 +109,6 @@ public class JobsPanelActor extends AbstractPaneActor<JobsPaneController> {
 
     private ObjectsGetter mg;
 
-    private long currentMap;
-
     private KnowledgeGetter kg;
 
     @Inject
@@ -123,10 +122,6 @@ public class JobsPanelActor extends AbstractPaneActor<JobsPaneController> {
         this.mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
         this.kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
         this.controller = is.controller;
-        this.currentMap = gs.get().currentMap.get();
-        gs.get().currentMap.addListener((o, ov, nv) -> {
-            currentMap = nv.longValue();
-        });
         runFxThread(() -> {
             final var controller = is.controller;
         });
@@ -183,7 +178,8 @@ public class JobsPanelActor extends AbstractPaneActor<JobsPaneController> {
 
     @SneakyThrows
     private void updatePane() {
-        final var gm = getGameMap(og, currentMap);
+        final var wm = getWorldMap(og, 0).orElseThrow();
+        final var gm = getGameMap(og, wm.getCurrentMap()).orElseThrow();
         runFxThread(() -> {
         });
     }

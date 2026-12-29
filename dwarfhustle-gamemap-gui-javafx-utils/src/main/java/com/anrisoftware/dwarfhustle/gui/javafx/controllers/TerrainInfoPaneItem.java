@@ -26,6 +26,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import lombok.ToString;
 import lombok.val;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The terrain.
@@ -33,6 +34,7 @@ import lombok.val;
  * @author Erwin Müller, {@code <erwin@muellerpublic.de>}
  */
 @ToString
+@Slf4j
 public class TerrainInfoPaneItem implements MapBlockInfoPaneItem {
 
     protected final MapBlock mb;
@@ -46,7 +48,12 @@ public class TerrainInfoPaneItem implements MapBlockInfoPaneItem {
 
     @Override
     public void update(MapBlockItemWidgetController controller) {
-        val klo = kg.get(KnowledgeMaterial.OBJECT_TYPE);
+        val klo = kg.get(KnowledgeMaterial.OBJECT_TYPE).orElseThrow();
+        if (klo.objects.size() == 0) {
+            log.error("No knowledge objects for name {} and type {}", KnowledgeMaterial.TYPE,
+                    KnowledgeMaterial.OBJECT_TYPE);
+            return;
+        }
         var ko = klo.objects.detect(it -> it.getKid() == mb.getMaterial());
         controller.objectInfoTitle.setText(ko.getName());
         controller.objectInfoBox.getChildren().clear();

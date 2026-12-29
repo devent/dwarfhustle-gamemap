@@ -22,6 +22,7 @@ import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcX;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcY;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameBlockPos.calcZ;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static com.anrisoftware.dwarfhustle.model.objects.RetrieveObjectsMessage.askRetrieveObjects;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
@@ -254,7 +255,8 @@ public class ObjectDeleteActor {
      */
     private Behavior<Message> onSetSingleBlockSelectingFinished(SetSingleBlockSelectingFinishedMessage m) {
         log.debug("onSetSingleBlockSelectingFinished {}", m);
-        val gm = getGameMap(is.og, gs.get().currentMap.get()).orElseThrow();
+        final var wm = getWorldMap(is.og, 0).orElseThrow();
+        final var gm = getGameMap(is.og, wm.getCurrentMap()).orElseThrow();
         val selected = IntLists.immutable.ofAll(gm.getSelectedBlocks());
         final int index = selected.getFirst();
         final int x = calcX(index, gm), y = calcY(index, gm), z = calcZ(index, gm);

@@ -30,6 +30,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
+import org.dwarfhustle.gamemap.tester.gui.javafx.actor.TesterMainPanelActor;
+
 import com.anrisoftware.dwarfhustle.gamemap.console.actor.ConsoleActor;
 import com.anrisoftware.dwarfhustle.gamemap.console.actor.SetTimeWorldMessage;
 import com.anrisoftware.dwarfhustle.gamemap.console.actor.SetVisibleDepthLayersMessage;
@@ -46,6 +48,8 @@ import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadedGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetWorldMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
+import com.anrisoftware.dwarfhustle.gui.javafx.messages.AttachGuiMessage;
+import com.anrisoftware.dwarfhustle.gui.javafx.messages.AttachGuiMessage.AttachGuiFinishedMessage;
 import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
 import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
@@ -55,6 +59,7 @@ import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage;
 import com.anrisoftware.dwarfhustle.model.db.cache.CacheResponseMessage.CacheErrorMessage;
+import com.anrisoftware.dwarfhustle.model.db.cache.MapObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.cache.StringObjectsJcsCacheActor;
 import com.anrisoftware.dwarfhustle.model.db.rocksdb.RocksDbObjectsStore;
@@ -140,14 +145,20 @@ public class AppActor {
     }
 
     @RequiredArgsConstructor
-    @ToString(callSuper = true)
+    @ToString
     private static class WrappedAssetsCacheResponse extends Message {
         private final AssetsResponseMessage<?> response;
     }
 
     @RequiredArgsConstructor
-    @ToString(callSuper = true)
+    @ToString
     private static class SetupGameMessage extends Message {
+    }
+
+    @RequiredArgsConstructor
+    @ToString
+    private static class WrappedAttachGuiFinishedMessage extends Message {
+        private final AttachGuiFinishedMessage response;
     }
 
     /**
@@ -164,16 +175,17 @@ public class AppActor {
      * Creates the {@link AppActor}.
      */
     public static CompletionStage<ActorRef<Message>> create(Injector injector, Duration timeout, AppState appState,
-            AppCommand command, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
+            AppCommand command, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage,
+            RocksDbObjectsStore moStorage) {
         var system = injector.getInstance(ActorSystemProvider.class).getActorSystem();
         return createNamedActor(system, timeout, ID, KEY, NAME,
-                create(injector, appState, command, soStorage, goStorage));
+                create(injector, appState, command, soStorage, goStorage, moStorage));
     }
 
     private static Behavior<Message> create(Injector injector, AppState appState, AppCommand command,
-            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
+            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage, RocksDbObjectsStore moStorage) {
         return Behaviors.withTimers(timer -> Behaviors.withStash(100, stash -> Behaviors.setup(context -> {
-            context.pipeToSelf(createActors(injector, appState, command, context, soStorage, goStorage),
+            context.pipeToSelf(createActors(injector, appState, command, context, soStorage, goStorage, moStorage),
                     (result, cause) -> {
                         if (cause == null) {
                             return result;
@@ -187,18 +199,21 @@ public class AppActor {
     }
 
     private static CompletionStage<Message> createActors(Injector injector, AppState appState, AppCommand command,
-            ActorContext<Message> context, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
-        return CompletableFuture.supplyAsync(() -> createActors0(injector, appState, command, soStorage, goStorage),
+            ActorContext<Message> context, StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage,
+            RocksDbObjectsStore moStorage) {
+        return CompletableFuture.supplyAsync(
+                () -> createActors0(injector, appState, command, soStorage, goStorage, moStorage),
                 context.getExecutionContext());
     }
 
     @SneakyThrows
     private static Message createActors0(Injector injector, AppState appState, AppCommand command,
-            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage) {
+            StringsLuceneStorage soStorage, RocksDbObjectsStore goStorage, RocksDbObjectsStore moStorage) {
         injector.getInstance(AppCachesConfig.class).create(command.getGamedir());
         var actor = injector.getInstance(ActorSystemProvider.class);
         CompletableFuture.allOf( //
-                createObjectsCache(injector, actor, goStorage, goStorage).toCompletableFuture(), //
+                createGameObjectsCache(injector, actor, goStorage, goStorage).toCompletableFuture(), //
+                createMapObjectsCache(injector, actor, moStorage, moStorage).toCompletableFuture(), //
                 createPowerLoom(injector, actor).toCompletableFuture(), //
                 createKnowledgeCache(injector, actor).toCompletableFuture(), //
                 createConsole(injector, actor).toCompletableFuture(), //
@@ -206,7 +221,8 @@ public class AppActor {
                 createMaterialAssetsCacheActor(injector, actor).toCompletableFuture(), //
                 createModelsAssetsCacheActor(injector, actor).toCompletableFuture(), //
                 createSunActor(injector, actor).toCompletableFuture(), //
-                createGameTickActor(injector, actor).toCompletableFuture() //
+                createGameTickActor(injector, actor).toCompletableFuture(), //
+                createGuiActor(injector, actor).toCompletableFuture() //
         ).//
                 toCompletableFuture().get(30, TimeUnit.SECONDS);
         return new InitialStateMessage(appState, actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID),
@@ -214,6 +230,18 @@ public class AppActor {
                 actor.getObjectGetterAsyncNow(StringObjectsJcsCacheActor.ID),
                 actor.getObjectSetterAsyncNow(StringObjectsJcsCacheActor.ID),
                 actor.getActorAsyncNow(PowerLoomKnowledgeActor.ID));
+    }
+
+    private static CompletionStage<ActorRef<Message>> createGuiActor(Injector injector, ActorSystemProvider actor) {
+        var task = TesterMainPanelActor.create(injector, ACTOR_TIMEOUT);
+        return task.whenComplete((_, ex) -> {
+            if (ex != null) {
+                log.error("Error create TesterMainPanelActor " + TesterMainPanelActor.ID, ex);
+                actor.tell(new AppErrorMessage(ex));
+            } else {
+                log.debug("TesterMainPanelActor created " + TesterMainPanelActor.ID);
+            }
+        });
     }
 
     private static CompletionStage<ActorRef<Message>> createStringsCacheStage(Injector injector,
@@ -246,16 +274,30 @@ public class AppActor {
         });
     }
 
-    private static CompletionStage<ActorRef<Message>> createObjectsCache(Injector injector, ActorSystemProvider actor,
-            ObjectsGetter og, ObjectsSetter os) {
+    private static CompletionStage<ActorRef<Message>> createGameObjectsCache(Injector injector,
+            ActorSystemProvider actor, ObjectsGetter og, ObjectsSetter os) {
         var task = StoredObjectsJcsCacheActor.create(injector, ACTOR_TIMEOUT, supplyAsync(() -> og),
                 supplyAsync(() -> os));
         return task.whenComplete((_, ex) -> {
             if (ex != null) {
-                log.error("ObjectsJcsCacheActor.create", ex);
+                log.error("StoredObjectsJcsCacheActor create", ex);
                 actor.tell(new AppErrorMessage(ex));
             } else {
-                log.debug("ObjectsJcsCacheActor created");
+                log.debug("StoredObjectsJcsCacheActor created");
+            }
+        });
+    }
+
+    private static CompletionStage<ActorRef<Message>> createMapObjectsCache(Injector injector,
+            ActorSystemProvider actor, ObjectsGetter mg, ObjectsSetter ms) {
+        var task = MapObjectsJcsCacheActor.create(injector, ACTOR_TIMEOUT, supplyAsync(() -> mg),
+                supplyAsync(() -> ms));
+        return task.whenComplete((_, ex) -> {
+            if (ex != null) {
+                log.error("MapObjectsJcsCacheActor create error", ex);
+                actor.tell(new AppErrorMessage(ex));
+            } else {
+                log.debug("MapObjectsJcsCacheActor created");
             }
         });
     }
@@ -378,6 +420,8 @@ public class AppActor {
 
     private InitialStateMessage im;
 
+    private ActorRef<AttachGuiFinishedMessage> attachGuiResponseAdapter;
+
     /**
      * Stash behavior. Returns a behavior for the messages:
      *
@@ -420,6 +464,9 @@ public class AppActor {
         final var wm = getWorldMap(im.og, 0).orElseThrow();
         final var gm = getGameMap(im.og, wm.getCurrentMap()).orElseThrow();
         this.context.getSelf().tell(new LoadedGameMapMessage(wm, gm));
+        this.attachGuiResponseAdapter = context.messageAdapter(AttachGuiFinishedMessage.class,
+                WrappedAttachGuiFinishedMessage::new);
+        actor.tell(new AttachGuiMessage(attachGuiResponseAdapter));
         return buffer.unstashAll(getInitialBehavior()//
                 .build());
     }
@@ -542,6 +589,15 @@ public class AppActor {
     }
 
     /**
+     * Handles {@link WrappedAttachGuiFinishedMessage}. Returns a behavior for the
+     * messages from {@link #getInitialBehavior()}.
+     */
+    private Behavior<Message> onWrappedAttachGuiFinishedMessage(WrappedAttachGuiFinishedMessage m) {
+        log.trace("onWrappedAttachGuiFinishedMessage {}", m);
+        return Behaviors.same();
+    }
+
+    /**
      * <ul>
      * <li>
      * </ul>
@@ -565,6 +621,7 @@ public class AppActor {
      * <li>{@link SetTimeWorldMessage}
      * <li>{@link WrappedCacheResponse}
      * <li>{@link WrappedAssetsCacheResponse}
+     * <li>{@link WrappedAttachGuiFinishedMessage}
      * </ul>
      */
     private BehaviorBuilder<Message> getInitialBehavior() {
@@ -578,6 +635,7 @@ public class AppActor {
                 .onMessage(WrappedCacheResponse.class, this::onWrappedCacheResponse)//
                 .onMessage(WrappedKnowledgeResponse.class, this::onWrappedKnowledgeResponse)//
                 .onMessage(WrappedAssetsCacheResponse.class, this::onWrappedAssetsCacheResponse)//
+                .onMessage(WrappedAttachGuiFinishedMessage.class, this::onWrappedAttachGuiFinishedMessage)//
         ;
     }
 }

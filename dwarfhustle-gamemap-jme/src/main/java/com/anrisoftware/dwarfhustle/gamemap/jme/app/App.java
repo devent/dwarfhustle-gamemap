@@ -115,10 +115,10 @@ public class App extends SimpleApplication {
     private GameSettingsProvider gsp;
 
     @Inject
-    private RocksDbObjectsStoreFactory goStorageFactory;
+    private RocksDbObjectsStoreFactory dbStoreFactory;
 
     @Inject
-    private StringsLuceneStorageFactory soStorageFactory;
+    private StringsLuceneStorageFactory stringsStorageFactory;
 
     private Injector parent;
 
@@ -135,6 +135,10 @@ public class App extends SimpleApplication {
     private GameMap gm;
 
     private AppState appState;
+
+    private RocksDbObjectsStore moStorage;
+
+    private Map<Long, RocksDbObjectsStore> gmStorages;
 
     public App() {
         super(new StatsAppState(), new ConstantVerifierState(), new DebugKeysAppState());
@@ -180,14 +184,15 @@ public class App extends SimpleApplication {
     }
 
     private void createApp() {
-        AppActor.create(injector, ofSeconds(1), appState, command, soStorage, goStorage).whenComplete((_, ex) -> {
-            if (ex != null) {
-                log.error("AppActor.create", ex);
-                actor.tell(new AppErrorMessage(ex));
-            } else {
-                log.debug("AppActor created");
-            }
-        });
+        AppActor.create(injector, ofSeconds(1), appState, command, soStorage, goStorage, moStorage)
+                .whenComplete((_, ex) -> {
+                    if (ex != null) {
+                        log.error("AppActor.create", ex);
+                        actor.tell(new AppErrorMessage(ex));
+                    } else {
+                        log.debug("AppActor created");
+                    }
+                });
     }
 
     private void createDb() {
@@ -196,7 +201,7 @@ public class App extends SimpleApplication {
         if (!gameObjectsPath.isDirectory()) {
             gameObjectsPath.mkdir();
         }
-        var gmStorages = new HashMap<>();
+        this.gmStorages = new HashMap<Long, RocksDbObjectsStore>();
         for (var mapdir : root.listFiles((FileFilter) and(directoryFileFilter(), prefixFileFilter("map-")))) {
             loadGameMap(mapdir, gmStorages);
         }
@@ -204,14 +209,15 @@ public class App extends SimpleApplication {
         if (!stringsPath.isDirectory()) {
             stringsPath.mkdir();
         }
-        this.soStorage = soStorageFactory.create(stringsPath.toPath());
-        this.goStorage = goStorageFactory.create(gameObjectsPath.toPath());
+        this.soStorage = stringsStorageFactory.create(stringsPath.toPath());
+        this.goStorage = dbStoreFactory.create(gameObjectsPath.toPath());
         this.wm = getWorldMap(goStorage, 0).orElseThrow();
         this.gm = getGameMap(goStorage, wm.getCurrentMap()).orElseThrow();
+        this.moStorage = gmStorages.get(gm.getId());
     }
 
-    private void loadGameMap(File mapdir, Map<Object, Object> storages) {
-        var storage = goStorageFactory.create(mapdir.toPath());
+    private void loadGameMap(File mapdir, Map<Long, RocksDbObjectsStore> storages) {
+        var storage = dbStoreFactory.create(mapdir.toPath());
         long mapId = Long.parseLong(mapdir.getName().substring("map-".length()));
         storages.put(mapId, storage);
     }
@@ -243,6 +249,9 @@ public class App extends SimpleApplication {
         actor.get().tell(new ShutdownMessage());
         actor.shutdownWait();
         JCS.shutdown();
+        soStorage.close();
+        goStorage.close();
+        gmStorages.values().forEach((it) -> it.close());
         super.stop(waitFor);
     }
 

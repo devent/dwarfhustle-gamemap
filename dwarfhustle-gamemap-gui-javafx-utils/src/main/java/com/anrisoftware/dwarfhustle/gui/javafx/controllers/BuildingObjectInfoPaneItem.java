@@ -46,7 +46,7 @@ public class BuildingObjectInfoPaneItem extends AbstractGameMapObjectInfoPaneIte
     @Override
     public void update(MapBlockItemWidgetController controller) {
         super.update(controller);
-        final val klo = kg.get(KnowledgeBuilding.TYPE.hashCode());
+        final val klo = kg.get(KnowledgeBuilding.TYPE.hashCode()).orElseThrow();
         final var go = (Building) og.get(type, id).orElseThrow();
         final var ko = klo.objects.detect(it -> it.getKid() == go.getKid());
         controller.objectInfoTitle.setText(getStringObject(sg, go.getName()).orElseThrow().getS());

@@ -21,6 +21,7 @@ import static com.anrisoftware.dwarfhustle.gui.javafx.actor.AdditionalCss.ADDITI
 import static com.anrisoftware.dwarfhustle.gui.javafx.utils.JavaFxUtil.runFxThread;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
 import static com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeObject.id2Kid;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeId;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeObjects;
 import static java.time.Duration.ofMillis;
@@ -127,8 +128,6 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
 
     private ObjectsGetter mg;
 
-    private long currentMap;
-
     private KnowledgeGetter kg;
 
     private long oldSelectedObject = 0;
@@ -138,10 +137,6 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
         this.og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
         this.mg = actor.getObjectGetterAsyncNow(MapObjectsJcsCacheActor.ID);
         this.kg = actor.getKnowledgeGetterAsyncNow(PowerLoomKnowledgeActor.ID);
-        this.currentMap = gs.get().currentMap.get();
-        gs.get().currentMap.addListener((o, ov, nv) -> {
-            currentMap = nv.longValue();
-        });
         runFxThread(() -> {
             final var controller = is.controller;
         });
@@ -201,7 +196,8 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
 
     @SneakyThrows
     private void updatePane() {
-        final var gm = getGameMap(og, currentMap).orElseThrow();
+        final var wm = getWorldMap(og, 0).orElseThrow();
+        final var gm = getGameMap(og, wm.getCurrentMap()).orElseThrow();
         if (oldSelectedObject == gm.getSelectedObjectId()) {
             return;
         }
@@ -230,7 +226,8 @@ public class CreateJobsPanelActor extends AbstractPaneActor<JobCreatePaneControl
 
     @SneakyThrows
     private void updateMaterialsListForJob(KnowledgeWorkJob k) {
-        val gm = getGameMap(og, currentMap).orElseThrow();
+        final var wm = getWorldMap(og, 0).orElseThrow();
+        final var gm = getGameMap(og, wm.getCurrentMap()).orElseThrow();
         IntSet inputMaterials = k.getInputObjects().keySet();
         IntSet inputTypes = k.getInputObjects().keySet();
         List<GameMapObjectItem> items = Lists.mutable.empty();

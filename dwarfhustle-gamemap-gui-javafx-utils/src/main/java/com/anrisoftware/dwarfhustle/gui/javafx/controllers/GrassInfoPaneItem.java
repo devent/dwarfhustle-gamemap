@@ -43,7 +43,7 @@ public class GrassInfoPaneItem extends AbstractVegetationInfoPaneItem {
     @Override
     public void update(MapBlockItemWidgetController controller) {
         super.update(controller);
-        final var klo = kg.get(KnowledgeGrass.TYPE.hashCode());
+        final var klo = kg.get(KnowledgeGrass.TYPE.hashCode()).orElseThrow();
         final var go = (Grass) og.get(type, id).orElseThrow();
         final var ko = klo.objects.detect(it -> it.getKid() == go.getKid());
         controller.objectInfoTitle.setText(ko.getName());
