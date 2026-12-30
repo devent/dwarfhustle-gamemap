@@ -67,7 +67,7 @@ public class GetTextureMessage<T extends AssetsResponseMessage<?>> extends Asset
         }
     }
 
-    private final static Consumer<GameObject> EMPTY_CONSUMER = go -> {
+    private final static Consumer<GameObject> EMPTY_CONSUMER = _ -> {
     };
 
     public final long key;

@@ -32,5 +32,7 @@ import lombok.ToString;
 @ToString(callSuper = true)
 public class SetGameMapMessage extends Message {
 
+    public final long wm;
+
     public final long gm;
 }

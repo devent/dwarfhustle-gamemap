@@ -88,12 +88,6 @@ public class TerrainState extends BaseAppState {
             throw new IllegalArgumentException("gameMap must not be null");
         }
         this.gameMap = gameMap;
-        if (rootNode != null) {
-            loadMapFromGameMap();
-            centerMapOnStart();
-            refreshVisibleChunks();
-            positionCameraForMap();
-        }
     }
 
     @Override
@@ -117,8 +111,8 @@ public class TerrainState extends BaseAppState {
         loadMapFromGameMap();
         centerMapOnStart();
         refreshVisibleChunks();
-        initInput();
         positionCameraForMap();
+        initInput();
     }
 
     public void paintTerrain(int x, int z, int layer, int terrainType) {

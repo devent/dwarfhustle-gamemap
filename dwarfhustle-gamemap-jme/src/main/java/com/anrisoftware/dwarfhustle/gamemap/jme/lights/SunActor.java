@@ -19,6 +19,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.lights;
 
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
+import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.setGameMap;
 import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 
 import java.time.Duration;
@@ -29,11 +30,11 @@ import java.util.concurrent.CompletionStage;
 import com.anrisoftware.dwarfhustle.gamemap.jme.lights.SunTaskWorker.SunTaskWorkerFactory;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.GameTickMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetGameMapMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetWorldMapMessage;
+import com.anrisoftware.dwarfhustle.gamemap.model.messages.StartTerrainForGameMapMessage;
 import com.anrisoftware.dwarfhustle.model.actor.ActorSystemProvider;
 import com.anrisoftware.dwarfhustle.model.actor.MessageActor.Message;
-import com.anrisoftware.dwarfhustle.model.actor.ShutdownMessage;
 import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsGetter;
+import com.anrisoftware.dwarfhustle.model.api.objects.ObjectsSetter;
 import com.anrisoftware.dwarfhustle.model.db.cache.StoredObjectsJcsCacheActor;
 import com.google.inject.Injector;
 import com.google.inject.assistedinject.Assisted;
@@ -74,6 +75,7 @@ public class SunActor {
     private static class InitialStateMessage extends Message {
         public final LightAppState lightAppState;
         public final ObjectsGetter og;
+        public final ObjectsSetter os;
     }
 
     @RequiredArgsConstructor
@@ -130,7 +132,8 @@ public class SunActor {
             var f = app.enqueue(() -> {
                 app.getStateManager().attach(lightAppState);
                 var og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
-                return new InitialStateMessage(lightAppState, og);
+                var os = actor.getObjectSetterAsyncNow(StoredObjectsJcsCacheActor.ID);
+                return new InitialStateMessage(lightAppState, og, os);
             });
             return f.get();
         } catch (Exception ex) {
@@ -220,8 +223,10 @@ public class SunActor {
      * <li>
      * </ul>
      */
-    private Behavior<Message> onSetWorldMap(SetWorldMapMessage m) {
+    private Behavior<Message> onStartTerrainForGameMapMessage(StartTerrainForGameMapMessage m) {
         this.currentWorld = m.wm;
+        this.currentMap = m.gm;
+        app.enqueue(this::createSunTaskWorker);
         return Behaviors.same();
     }
 
@@ -231,8 +236,11 @@ public class SunActor {
      * </ul>
      */
     private Behavior<Message> onSetGameMap(SetGameMapMessage m) {
-        this.currentMap = m.gm;
-        app.enqueue(this::createSunTaskWorker);
+        if (currentMap != m.gm) {
+            this.currentWorld = m.wm;
+            this.currentMap = m.gm;
+            app.enqueue(this::createSunTaskWorker);
+        }
         return Behaviors.same();
     }
 
@@ -240,12 +248,14 @@ public class SunActor {
      * Returns a behavior for the messages:
      *
      * <ul>
-     * <li>{@link ShutdownMessage}
+     * <li>{@link StartTerrainForGameMapMessage}
+     * <li>{@link SetGameMapMessage}
+     * <li>{@link GameTickMessage}
      * </ul>
      */
     private BehaviorBuilder<Message> getInitialBehavior() {
         return Behaviors.receive(Message.class)//
-                .onMessage(SetWorldMapMessage.class, this::onSetWorldMap)//
+                .onMessage(StartTerrainForGameMapMessage.class, this::onStartTerrainForGameMapMessage)//
                 .onMessage(SetGameMapMessage.class, this::onSetGameMap)//
                 .onMessage(GameTickMessage.class, this::onGameTick)//
         ;
@@ -263,6 +273,7 @@ public class SunActor {
 
     private void runSunTaskWorker0(SunTaskWorker w) {
         w.run();
+        setGameMap(is.os, w.getGm());
     }
 
 }

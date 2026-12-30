@@ -20,7 +20,6 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.lights;
 import com.badlogic.ashley.core.Engine;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
-import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 
 import jakarta.inject.Inject;
@@ -70,14 +69,14 @@ public class LightAppState extends BaseAppState {
         log.debug("onEnable");
         engine.addSystem(ambientLightsSystem);
         engine.addSystem(dirLightsRenderSystem);
-        var box1 = new Box(getApplication().getAssetManager(), new Vector3f(0f, 0f, 0f));
-        sceneNode.attachChild(box1.node);
-        var box2 = new Box(getApplication().getAssetManager(), new Vector3f(1f, 1f, 1f));
-        sceneNode.attachChild(box2.node);
-        var box3 = new Box(getApplication().getAssetManager(), new Vector3f(2f, 2f, 2f));
-        sceneNode.attachChild(box3.node);
-        var box4 = new Box(getApplication().getAssetManager(), new Vector3f(-1f, -1f, -1f));
-        sceneNode.attachChild(box4.node);
+//        var box1 = new Box(getApplication().getAssetManager(), new Vector3f(0f, 0f, 0f));
+//        sceneNode.attachChild(box1.node);
+//        var box2 = new Box(getApplication().getAssetManager(), new Vector3f(1f, 1f, 1f));
+//        sceneNode.attachChild(box2.node);
+//        var box3 = new Box(getApplication().getAssetManager(), new Vector3f(2f, 2f, 2f));
+//        sceneNode.attachChild(box3.node);
+//        var box4 = new Box(getApplication().getAssetManager(), new Vector3f(-1f, -1f, -1f));
+//        sceneNode.attachChild(box4.node);
     }
 
     @Override

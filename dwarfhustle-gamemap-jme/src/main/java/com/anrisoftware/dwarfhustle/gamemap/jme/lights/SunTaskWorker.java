@@ -65,6 +65,10 @@ public class SunTaskWorker implements Runnable {
         engine.addEntity(entity);
     }
 
+    public GameMap getGm() {
+        return gm;
+    }
+
     @Override
     public void run() {
         var lat = gm.getArea().getCenter().lat;

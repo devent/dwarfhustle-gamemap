@@ -36,6 +36,7 @@ import com.anrisoftware.dwarfhustle.gamemap.console.actor.ConsoleActor;
 import com.anrisoftware.dwarfhustle.gamemap.console.actor.SetTimeWorldMessage;
 import com.anrisoftware.dwarfhustle.gamemap.console.actor.SetVisibleDepthLayersMessage;
 import com.anrisoftware.dwarfhustle.gamemap.jme.lights.SunActor;
+import com.anrisoftware.dwarfhustle.gamemap.jme.terrain.TerrainActor;
 import com.anrisoftware.dwarfhustle.gamemap.model.cache.AppCachesConfig;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.AppCommand;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.AppErrorMessage;
@@ -46,7 +47,7 @@ import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadTexturesMessage.L
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadTexturesMessage.LoadTexturesSuccessMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.LoadedGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetGameMapMessage;
-import com.anrisoftware.dwarfhustle.gamemap.model.messages.SetWorldMapMessage;
+import com.anrisoftware.dwarfhustle.gamemap.model.messages.StartTerrainForGameMapMessage;
 import com.anrisoftware.dwarfhustle.gamemap.model.resources.GameSettingsProvider;
 import com.anrisoftware.dwarfhustle.gui.javafx.messages.AttachGuiMessage;
 import com.anrisoftware.dwarfhustle.gui.javafx.messages.AttachGuiMessage.AttachGuiFinishedMessage;
@@ -222,7 +223,8 @@ public class AppActor {
                 createModelsAssetsCacheActor(injector, actor).toCompletableFuture(), //
                 createSunActor(injector, actor).toCompletableFuture(), //
                 createGameTickActor(injector, actor).toCompletableFuture(), //
-                createGuiActor(injector, actor).toCompletableFuture() //
+                createGuiActor(injector, actor).toCompletableFuture(), //
+                createTerrainActor(injector, actor).toCompletableFuture() //
         ).//
                 toCompletableFuture().get(30, TimeUnit.SECONDS);
         return new InitialStateMessage(appState, actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID),
@@ -230,6 +232,18 @@ public class AppActor {
                 actor.getObjectGetterAsyncNow(StringObjectsJcsCacheActor.ID),
                 actor.getObjectSetterAsyncNow(StringObjectsJcsCacheActor.ID),
                 actor.getActorAsyncNow(PowerLoomKnowledgeActor.ID));
+    }
+
+    private static CompletionStage<ActorRef<Message>> createTerrainActor(Injector injector, ActorSystemProvider actor) {
+        var task = TerrainActor.create(injector, ACTOR_TIMEOUT);
+        return task.whenComplete((_, ex) -> {
+            if (ex != null) {
+                log.error("Error create TerrainActor " + TerrainActor.ID, ex);
+                actor.tell(new AppErrorMessage(ex));
+            } else {
+                log.debug("TerrainActor created " + TerrainActor.ID);
+            }
+        });
     }
 
     private static CompletionStage<ActorRef<Message>> createGuiActor(Injector injector, ActorSystemProvider actor) {
@@ -496,16 +510,6 @@ public class AppActor {
      * <li>
      * </ul>
      */
-    private Behavior<Message> onSetWorldMap(SetWorldMapMessage m) {
-        log.trace("onSetWorldMap {}", m);
-        return Behaviors.same();
-    }
-
-    /**
-     * <ul>
-     * <li>
-     * </ul>
-     */
     private Behavior<Message> onSetVisibleDepthLayers(SetVisibleDepthLayersMessage m) {
         log.trace("onSetVisibleDepthLayers {}", m);
         ogs.get().visibleDepthLayers.set(m.layers);
@@ -594,6 +598,8 @@ public class AppActor {
      */
     private Behavior<Message> onWrappedAttachGuiFinishedMessage(WrappedAttachGuiFinishedMessage m) {
         log.trace("onWrappedAttachGuiFinishedMessage {}", m);
+        final var wm = getWorldMap(im.og, 0).orElseThrow();
+        actor.tell(new StartTerrainForGameMapMessage(wm.getId(), wm.getCurrentMap()));
         return Behaviors.same();
     }
 
@@ -614,7 +620,6 @@ public class AppActor {
      *
      * <ul>
      * <li>{@link LoadedGameMapMessage}
-     * <li>{@link SetWorldMapMessage}
      * <li>{@link ShutdownMessage}
      * <li>{@link SetVisibleDepthLayersMessage}
      * <li>{@link SetGameMapMessage}
@@ -627,7 +632,6 @@ public class AppActor {
     private BehaviorBuilder<Message> getInitialBehavior() {
         return Behaviors.receive(Message.class)//
                 .onMessage(LoadedGameMapMessage.class, this::onLoadedGameMapMessage)//
-                .onMessage(SetWorldMapMessage.class, this::onSetWorldMap)//
                 .onMessage(ShutdownMessage.class, this::onShutdown)//
                 .onMessage(SetVisibleDepthLayersMessage.class, this::onSetVisibleDepthLayers)//
                 .onMessage(SetGameMapMessage.class, this::onSetGameMap)//

@@ -20,6 +20,7 @@ package com.anrisoftware.dwarfhustle.gamemap.jme.terrain;
 import static com.anrisoftware.dwarfhustle.model.actor.CreateActorMessage.createNamedActor;
 import static com.anrisoftware.dwarfhustle.model.api.objects.GameMap.getGameMap;
 import static com.anrisoftware.dwarfhustle.model.api.objects.KnowledgeObject.kid2Id;
+import static com.anrisoftware.dwarfhustle.model.api.objects.WorldMap.getWorldMap;
 import static com.anrisoftware.dwarfhustle.model.knowledge.powerloom.pl.KnowledgeGetMessage.askKnowledgeIdByName;
 import static java.time.Duration.ofSeconds;
 
@@ -75,7 +76,6 @@ import jakarta.inject.Inject;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.ToString;
-import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -169,9 +169,6 @@ public class TerrainActor {
         final var app = injector.getInstance(Application.class);
         try {
             final var terrainState = injector.getInstance(TerrainState.class);
-            app.enqueue(() -> {
-                app.getStateManager().attach(terrainState);
-            });
             final var ma = actor.getObjectGetterAsyncNow(MaterialAssetsCacheActor.ID);
             final var mo = actor.getObjectGetterAsyncNow(ModelsAssetsCacheActor.ID);
             final var og = actor.getObjectGetterAsyncNow(StoredObjectsJcsCacheActor.ID);
@@ -252,9 +249,9 @@ public class TerrainActor {
     public Behavior<Message> start(Injector injector) {
         this.materialKeys = IntObjectMaps.mutable.empty();
         this.hideUndiscovered = gs.get().hideUndiscovered.get();
-        gs.get().hideUndiscovered.addListener((observable, oldValue, newValue) -> hideUndiscovered = newValue);
+        gs.get().hideUndiscovered.addListener((_, _, newValue) -> hideUndiscovered = newValue);
         this.depthLayers = gs.get().visibleDepthLayers.get();
-        gs.get().visibleDepthLayers.addListener((observable, oldValue, newValue) -> depthLayers = newValue.intValue());
+        gs.get().visibleDepthLayers.addListener((_, _, newValue) -> depthLayers = newValue.intValue());
         return Behaviors.receive(Message.class)//
                 .onMessage(InitialStateMessage.class, this::onInitialState)//
                 .onMessage(SetupErrorMessage.class, this::onSetupError)//
@@ -293,11 +290,13 @@ public class TerrainActor {
      */
     private Behavior<Message> onStartTerrainForGameMap(StartTerrainForGameMapMessage m) {
         log.debug("onStartTerrainForGameMap {}", m);
+        final var gm = getGameMap(is.og, m.gm).orElseThrow();
         previousStartTerrainForGameMapMessage = Optional.of(m);
         app.enqueue(() -> {
-            final var gm = getGameMap(is.og, m.gm);
+            is.terrainState.setGameMap(gm);
+            app.getStateManager().attach(is.terrainState);
         });
-        gs.get().mouseEnteredGui.addListener((o, oldv, newv) -> {
+        gs.get().mouseEnteredGui.addListener((_, _, newv) -> {
             if (newv) {
                 actor.tell(new MouseEnteredGuiMessage());
             } else {
@@ -326,7 +325,8 @@ public class TerrainActor {
     @SneakyThrows
     private Behavior<Message> onMapCursorUpdate(MapCursorUpdateMessage m) {
         log.trace("onMapCursorUpdate {}", m);
-        val gm = getGameMap(is.og, gs.get().currentMap.get());
+        final var wm = getWorldMap(is.og, 0).orElseThrow();
+        final var gm = getGameMap(is.og, wm.getCurrentMap()).orElseThrow();
         return Behaviors.same();
     }
 
